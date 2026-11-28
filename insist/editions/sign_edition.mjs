@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Firma y verifica ediciones del cliente Insist (custom.txt).
+// Firma y verifica perfiles del cliente Insist (custom.txt): una edición (qué puede
+// hacer el cliente) y, opcionalmente, una empresa (a qué servidor se conecta).
+// Ver insist/EDICIONES.md.
 //
 // Formato, idéntico al que lee read_signed_custom_client en src/common.rs:
 //   custom.txt = base64 estándar con relleno de ( firma Ed25519 de 64 bytes || JSON )
@@ -8,8 +10,9 @@
 //
 // Uso:
 //   node insist/editions/sign_edition.mjs keygen
-//   node insist/editions/sign_edition.mjs sign   insist/editions/quicksupport.json
-//   node insist/editions/sign_edition.mjs verify insist/editions/quicksupport.custom.txt [--json edición.json]
+//   node insist/editions/sign_edition.mjs check  perfil.json
+//   node insist/editions/sign_edition.mjs sign   perfil.json [--out custom.txt]
+//   node insist/editions/sign_edition.mjs verify custom.txt [--json perfil.json]
 //   node insist/editions/sign_edition.mjs pubkey
 //
 // La semilla privada (32 bytes en base64) se toma, por orden, de la variable
@@ -29,10 +32,21 @@ const DEFAULT_SEED_FILE = path.resolve(REPO, '..', 'data', 'secrets', 'edition-s
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
 const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 const SIGNATURE_LENGTH = 64;
-// Lo compilado en res/insist-client.json prevalece siempre; una edición que
-// intente fijar el servidor solo crearía confusión, así que no se firma.
-const SERVER_KEYS = ['custom-rendezvous-server', 'relay-server', 'api-server', 'key', 'rendezvous-servers'];
+// res/insist-client.json va compilado en el cliente y es el valor por defecto. El
+// cliente lo aplica primero y el custom.txt firmado después, así que un perfil
+// firmado es lo único que puede cambiar el servidor. Un perfil o no toca el
+// servidor (usa el de Insist) o fija las cuatro claves de su empresa: si faltara
+// alguna, el cliente la tomaría de lo compilado y mezclaría dos servidores.
+const BUILTIN_CONFIG_FILE = path.resolve(REPO, 'res', 'insist-client.json');
+const SERVER_KEYS = ['custom-rendezvous-server', 'relay-server', 'api-server', 'key'];
+// El cliente solo la consulta cuando no hay custom-rendezvous-server; aquí siempre lo hay.
+const UNUSED_SERVER_KEYS = ['rendezvous-servers'];
 const SETTINGS_SECTIONS = ['default-settings', 'override-settings'];
+// Mismas reglas que validate_install_app_name en src/platform/mod.rs.
+const APP_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
+const HOST = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:\d{1,5})?$/;
+// Dominios reservados para documentación (RFC 2606): solo sirven de ejemplo.
+const EXAMPLE_DOMAIN = /(^|\.)(example\.(com|net|org)|example)$/i;
 
 function fail(message) {
   console.error(`ERROR: ${message}`);
@@ -92,26 +106,88 @@ function publicKeyObject(encoded) {
   return crypto.createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
 }
 
+function builtinOverrides() {
+  const builtin = JSON.parse(fs.readFileSync(BUILTIN_CONFIG_FILE, 'utf8'));
+  return Object.keys(builtin['override-settings'] || {});
+}
+
+function hostName(server) {
+  return server.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+}
+
+function validateServer(server) {
+  for (const name of ['custom-rendezvous-server', 'relay-server']) {
+    if (!HOST.test(server[name])) fail(`override-settings.${name} debe ser «host» u «host:puerto», sin esquema ni ruta`);
+  }
+  let api;
+  try {
+    api = new URL(server['api-server']);
+  } catch {
+    fail('override-settings.api-server debe ser una URL (https://host)');
+  }
+  if (!['https:', 'http:'].includes(api.protocol)) fail('override-settings.api-server debe empezar por https:// (o http://)');
+  if (api.username || api.password || api.search || api.hash || api.pathname !== '/' || server['api-server'].endsWith('/')) {
+    fail('override-settings.api-server debe ser solo esquema, host y puerto, sin ruta ni barra final');
+  }
+  const key = decodeStrictBase64(server.key, 'override-settings.key');
+  if (key.length !== 32) fail('override-settings.key debe ser la llave pública del servidor (32 bytes en base64)');
+}
+
 // Mismas reglas que apply_custom_client_config: el cliente ignora en silencio
-// cualquier valor que no sea cadena, así que aquí se rechaza.
+// cualquier valor que no sea cadena, así que aquí se rechaza. Devuelve el servidor
+// que fija el perfil, o null si usa el compilado.
 function validateEdition(edition) {
   if (edition === null || typeof edition !== 'object' || Array.isArray(edition)) {
-    fail('la edición debe ser un objeto JSON');
+    fail('el perfil debe ser un objeto JSON');
   }
   for (const [key, value] of Object.entries(edition)) {
     if (SETTINGS_SECTIONS.includes(key)) {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) fail(`${key} debe ser un objeto`);
       for (const [name, setting] of Object.entries(value)) {
         if (typeof setting !== 'string') fail(`${key}.${name} debe ser una cadena`);
-        if (SERVER_KEYS.includes(name.replaceAll('_', '-'))) {
-          fail(`${key}.${name}: el servidor va compilado en res/insist-client.json, no en una edición`);
-        }
+        const canonical = name.replaceAll('_', '-');
+        if (UNUSED_SERVER_KEYS.includes(canonical)) fail(`${key}.${name}: el cliente no la usa; el servidor se fija con ${SERVER_KEYS.join(', ')}`);
+        if (SERVER_KEYS.includes(canonical) && name !== canonical) fail(`${key}.${name}: escríbela con guiones (${canonical})`);
       }
     } else if (typeof value !== 'string') {
       fail(`${key} debe ser una cadena`);
+    } else if (SERVER_KEYS.includes(key.replaceAll('_', '-')) || UNUSED_SERVER_KEYS.includes(key.replaceAll('_', '-'))) {
+      fail(`${key}: el servidor va dentro de override-settings`);
     }
   }
-  if (!edition['app-name']) fail('falta app-name');
+  if (typeof edition['app-name'] !== 'string' || !APP_NAME.test(edition['app-name'])) {
+    fail('app-name es obligatorio: letras, números, guiones y guiones bajos, sin empezar por guion');
+  }
+  // Lo compilado en override-settings gana a cualquier default-settings: el cliente
+  // consulta primero las directivas forzadas. Ahí un valor del perfil no haría nada.
+  const forced = builtinOverrides();
+  for (const name of Object.keys(edition['default-settings'] || {})) {
+    if (forced.includes(name.replaceAll('_', '-'))) {
+      fail(`default-settings.${name} no tendría efecto: lo compilado lo fija en override-settings; ponlo en override-settings`);
+    }
+  }
+  const overrides = edition['override-settings'] || {};
+  const present = SERVER_KEYS.filter((name) => name in overrides);
+  if (present.length === 0) return null;
+  const missing = SERVER_KEYS.filter((name) => !overrides[name]);
+  if (missing.length) {
+    fail(`un perfil que cambia de servidor debe fijar las cuatro claves en override-settings; falta: ${missing.join(', ')}`);
+  }
+  const server = Object.fromEntries(SERVER_KEYS.map((name) => [name, overrides[name]]));
+  validateServer(server);
+  return server;
+}
+
+function isExample(server) {
+  return [hostName(server['custom-rendezvous-server']), hostName(server['relay-server']), new URL(server['api-server']).hostname]
+    .some((host) => EXAMPLE_DOMAIN.test(host));
+}
+
+function describe(edition, server) {
+  const target = server
+    ? `servidor ${server['custom-rendezvous-server']} (relay ${server['relay-server']}, API ${server['api-server']})`
+    : 'servidor por defecto de Insist (compilado)';
+  return `perfil «${edition['app-name']}», ${target}`;
 }
 
 function openSigned(text, publicKey) {
@@ -128,8 +204,7 @@ function openSigned(text, publicKey) {
   } catch (error) {
     fail(`el contenido firmado no es JSON (${error.message})`);
   }
-  validateEdition(edition);
-  return edition;
+  return { edition, server: validateEdition(edition) };
 }
 
 function keygen(options) {
@@ -147,12 +222,24 @@ function keygen(options) {
   console.log(`Llave pública de ediciones: ${publicKeyOfSeed(loadSeed({ 'seed-file': file }))}`);
 }
 
+function check(positional) {
+  const source = positional[0];
+  if (!source) fail('uso: check <perfil.json>');
+  const edition = JSON.parse(fs.readFileSync(source, 'utf8'));
+  const server = validateEdition(edition);
+  const note = server && isExample(server) ? ' Es un ejemplo (dominio reservado): no se puede firmar.' : '';
+  console.log(`OK: ${source} es un ${describe(edition, server)}.${note}`);
+}
+
 function sign(positional, options) {
   const source = positional[0];
-  if (!source) fail('uso: sign <edición.json> [--out custom.txt]');
+  if (!source) fail('uso: sign <perfil.json> [--out custom.txt]');
   const out = options.out || source.replace(/\.json$/, '') + '.custom.txt';
   const edition = JSON.parse(fs.readFileSync(source, 'utf8'));
-  validateEdition(edition);
+  const server = validateEdition(edition);
+  if (server && isExample(server)) {
+    fail('el perfil apunta a un dominio reservado para ejemplos; pon el servidor real de la empresa antes de firmar');
+  }
   const seed = loadSeed(options);
   if (publicKeyOfSeed(seed) !== PUBLIC_KEY) {
     fail('la semilla no corresponde a la llave pública de ediciones compilada en el cliente');
@@ -162,20 +249,20 @@ function sign(positional, options) {
   const text = Buffer.concat([signature, payload]).toString('base64');
   openSigned(text, PUBLIC_KEY);
   fs.writeFileSync(out, text + '\n');
-  console.log(`Edición «${edition['app-name']}» firmada: ${out}`);
+  console.log(`Firmado: ${out} (${describe(edition, server)})`);
 }
 
 function verify(positional, options) {
   const file = positional[0];
-  if (!file) fail('uso: verify <custom.txt> [--json edición.json] [--pubkey base64]');
-  const edition = openSigned(fs.readFileSync(file, 'utf8'), options.pubkey || PUBLIC_KEY);
+  if (!file) fail('uso: verify <custom.txt> [--json perfil.json] [--pubkey base64]');
+  const { edition, server } = openSigned(fs.readFileSync(file, 'utf8'), options.pubkey || PUBLIC_KEY);
   if (options.json) {
     const expected = JSON.parse(fs.readFileSync(options.json, 'utf8'));
     if (JSON.stringify(expected) !== JSON.stringify(edition)) {
-      fail(`${file} no corresponde a ${options.json}; vuelve a firmar la edición`);
+      fail(`${file} no corresponde a ${options.json}; vuelve a firmar el perfil`);
     }
   }
-  console.log(`OK: ${file} es la edición «${edition['app-name']}» con firma válida.`);
+  console.log(`OK: ${file} tiene firma válida: ${describe(edition, server)}.`);
 }
 
 const [command, ...rest] = process.argv.slice(2);
@@ -183,6 +270,9 @@ const { positional, options } = parseArgs(rest);
 switch (command) {
   case 'keygen':
     keygen(options);
+    break;
+  case 'check':
+    check(positional);
     break;
   case 'sign':
     sign(positional, options);
@@ -194,5 +284,5 @@ switch (command) {
     console.log(publicKeyOfSeed(loadSeed(options)));
     break;
   default:
-    fail('uso: sign_edition.mjs keygen | sign <edición.json> | verify <custom.txt> | pubkey');
+    fail('uso: sign_edition.mjs keygen | check <perfil.json> | sign <perfil.json> | verify <custom.txt> | pubkey');
 }

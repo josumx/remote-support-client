@@ -1,0 +1,18 @@
+{
+  "app-name": "EjemploSoporte",
+  "conn-type": "incoming",
+  "disable-installation": "Y",
+  "disable-ab": "Y",
+  "disable-account": "Y",
+  "override-settings": {
+    "custom-rendezvous-server": "soporte.example.com",
+    "relay-server": "soporte.example.com",
+    "api-server": "https://soporte.example.com",
+    "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "verification-method": "use-temporary-password",
+    "hide-server-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y"
+  }
+}

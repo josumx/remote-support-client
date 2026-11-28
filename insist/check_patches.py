@@ -108,52 +108,107 @@ if common.count("sign::verify(&data, &pk)") != 1:
 if common.count("apply_custom_client_config(") != 3:  # definición + lo compilado + lo verificado
     errors.append("SOBRA  src/common.rs: solo lo compilado y un custom.txt verificado pueden configurar el cliente")
 
-SERVER_KEYS = {"custom-rendezvous-server", "relay-server", "api-server", "key", "rendezvous-servers"}
-editions = sorted(n for n in os.listdir("insist/editions") if n.endswith(".json"))
-if "quicksupport.json" not in editions:
-    errors.append("FALTA  insist/editions/quicksupport.json: edición QuickSupport")
-for name in editions:
-    source = os.path.join("insist/editions", name)
+# Un perfil versionado es su .json más su .custom.txt firmado. Los ejemplos (dominios
+# reservados) nunca se firman; QuickSupport es de Insist y usa el servidor compilado.
+SERVER_KEYS = ("custom-rendezvous-server", "relay-server", "api-server", "key")
+EXAMPLE_DOMAIN = re.compile(r"(^|\.)(example\.(com|net|org)|example)$", re.I)
+EDITIONS = "insist/editions"
+NODE = shutil.which("node")
+if not NODE:
+    print("AVISO: sin node no se validan los perfiles ni sus firmas")
+
+def host_of(value):
+    value = re.sub(r"^[a-z]+://", "", value).split("/")[0]
+    return re.sub(r":\d+$", "", value).strip("[]")
+
+def profile_server(profile):
+    forced = profile.get("override-settings", {})
+    return {key: forced[key] for key in SERVER_KEYS if key in forced}
+
+def is_example(server):
+    return any(EXAMPLE_DOMAIN.search(host_of(value)) for key, value in server.items() if key != "key")
+
+names = sorted(os.listdir(EDITIONS))
+profiles = [n for n in names if n.endswith(".json")]
+for name in names:
+    if name.endswith(".custom.txt") and name[:-len(".custom.txt")] + ".json" not in profiles:
+        errors.append(f"SOBRA  {EDITIONS}/{name}: custom.txt sin su perfil .json")
+for name in ("quicksupport.json", "ejemplo-empresa.json"):
+    if name not in profiles:
+        errors.append(f"FALTA  {EDITIONS}/{name}")
+for name in profiles:
+    source = os.path.join(EDITIONS, name)
     signed = source[:-len(".json")] + ".custom.txt"
     try:
-        edition = json.loads(read(source))
-        for section in ("default-settings", "override-settings"):
-            for key in edition.get(section, {}):
-                if key.replace("_", "-") in SERVER_KEYS:
-                    errors.append(f"SOBRA  {source}: {section}.{key} (el servidor va en res/insist-client.json)")
+        profile = json.loads(read(source))
+        server = profile_server(profile)
+        if server and len(server) != len(SERVER_KEYS):
+            errors.append(f"FALTA  {source}: un perfil que cambia de servidor fija las cuatro claves {SERVER_KEYS}")
+        if NODE:
+            result = subprocess.run([NODE, SIGNER, "check", source], capture_output=True, text=True)
+            if result.returncode != 0:
+                errors.append(f"FALTA  {source}: perfil inválido\n       {result.stderr.strip()}")
+        example = is_example(server)
+        if name == "quicksupport.json":
+            if server:
+                errors.append(f"SOBRA  {source}: QuickSupport de Insist usa el servidor compilado, no fija otro")
+            for key, value in {"app-name": "InsistQuickSupport", "conn-type": "incoming",
+                               "disable-installation": "Y"}.items():
+                if profile.get(key) != value:
+                    errors.append(f"FALTA  {source}: {key} debe ser {value!r}")
+        if name == "ejemplo-empresa.json" and not example:
+            errors.append(f"FALTA  {source}: el ejemplo debe fijar un servidor ficticio en example.com")
+        if example:
+            if os.path.isfile(signed):
+                errors.append(f"SOBRA  {signed}: un perfil de ejemplo no se firma")
+            continue
         if not os.path.isfile(signed):
-            errors.append(f"FALTA  {signed}: edición firmada")
+            errors.append(f"FALTA  {signed}: perfil sin firmar; fírmalo con {SIGNER}")
             continue
         blob = base64.b64decode(read(signed).strip(), validate=True)
-        if json.loads(blob[64:].decode("utf-8")) != edition:
-            errors.append(f"FALTA  {signed}: no corresponde a {source}; vuelve a firmarla con {SIGNER}")
-        elif shutil.which("node"):
-            result = subprocess.run(["node", SIGNER, "verify", signed, "--json", source],
+        if json.loads(blob[64:].decode("utf-8")) != profile:
+            errors.append(f"FALTA  {signed}: no corresponde a {source}; vuelve a firmarlo con {SIGNER}")
+        elif NODE:
+            result = subprocess.run([NODE, SIGNER, "verify", signed, "--json", source],
                                     capture_output=True, text=True)
             if result.returncode != 0:
                 errors.append(f"FALTA  {signed}: firma inválida\n       {result.stderr.strip()}")
-        else:
-            print(f"AVISO: sin node no se comprueba la firma de {signed}")
     except Exception as error:
-        errors.append(f"FALTA  {source}: edición ilegible ({error})")
-try:
-    quick = json.loads(read("insist/editions/quicksupport.json"))
-    for key, value in {"app-name": "InsistQuickSupport", "conn-type": "incoming", "disable-installation": "Y"}.items():
-        if quick.get(key) != value:
-            errors.append(f"FALTA  insist/editions/quicksupport.json: {key} debe ser {value!r}")
-except Exception:
-    pass  # ya se informó arriba
+        errors.append(f"FALTA  {source}: perfil ilegible ({error})")
 
 CI = ".github/workflows/flutter-build.yml"
 require(CI, "cp insist/editions/quicksupport.custom.txt ./rustdesk/custom.txt", "empaquetado de QuickSupport")
 require(CI, "test ! -e ./rustdesk/custom.txt", "custom.txt fuera de ./rustdesk antes del MSI")
 require(CI, "./SignOutput/InsistQuickSupport-*.exe", "publicación de QuickSupport")
 
-# 7. El nombre del ejecutable no configura el cliente (Windows)
+# 7. Ninguna otra vía cambia el servidor
+# 7a. El nombre del ejecutable no configura el cliente (Windows)
 require("src/platform/windows.rs", "const INSIST_EXE_NAME_CONFIG: bool = false;", "configuración por nombre de archivo desactivada")
 require("src/platform/windows.rs",
         "pub fn get_license_from_exe_name() -> ResultType<CustomServer> {\n    if !INSIST_EXE_NAME_CONFIG {\n        bail!(",
         "configuración por nombre de archivo desactivada")
+# 7b. --config, la interfaz, el portapapeles y la consola guardan con Config::set_option(s),
+#     que descarta toda clave presente en las directivas forzadas; lo compilado siempre
+#     fuerza las cuatro del servidor (apartado 2) y un perfil solo puede sustituir su valor.
+CONFIG = "libs/hbb_common/src/config.rs"
+require(CONFIG, "    if overwrite.read().unwrap().contains_key(k)\n", "las directivas forzadas no se pueden guardar encima")
+require(CONFIG, "        if !is_option_can_save(&OVERWRITE_SETTINGS, &k, &DEFAULT_SETTINGS, &v) {", "set_option respeta las directivas forzadas")
+require(CONFIG, "        v.retain(|k, v| is_option_can_save(&OVERWRITE_SETTINGS, k, &DEFAULT_SETTINGS, v));", "set_options respeta las directivas forzadas")
+require(CONFIG, "        get_or(\n            &OVERWRITE_SETTINGS,\n            &CONFIG2.read().unwrap().options,", "las directivas forzadas se leen antes que lo guardado")
+# 7c. Solo el lector de custom.txt escribe las directivas forzadas, y nada fija un servidor por fuera de ellas
+writers = {"OVERWRITE_SETTINGS": {"src/common.rs": 1}, "EXE_RENDEZVOUS_SERVER": {"src/platform/windows.rs": 1},
+           "PROD_RENDEZVOUS_SERVER": {}}
+for root in ("src", "libs/base/src"):
+    for folder, _, files in os.walk(root):
+        for name in files:
+            if not name.endswith(".rs"):
+                continue
+            path = os.path.join(folder, name)
+            text = re.sub(r"\s+", "", read(path))
+            for static, allowed in writers.items():
+                count = text.count(f"{static}.write()")
+                if count != allowed.get(path, 0):
+                    errors.append(f"SOBRA  {path}: escribe {static} {count} vez/veces; se esperaban {allowed.get(path, 0)}")
 
 # 8. Ninguna llave privada versionada
 try:
