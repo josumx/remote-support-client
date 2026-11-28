@@ -1,0 +1,23 @@
+name: Insist - Compilar cliente
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Plataformas separadas por coma: windows, macos, ios, android, linux, linux-extra, sciter"
+        type: string
+        default: "windows"
+      upload-tag:
+        description: "Tag del release donde se suben los instaladores"
+        type: string
+        default: "insist-dev"
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: ${{ inputs.upload-tag }}
+      publish-update-metadata: false
+      targets: ${{ inputs.targets }}

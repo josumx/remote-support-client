@@ -1,0 +1,15 @@
+{
+  "override-settings": {
+    "custom-rendezvous-server": "soporte.insist.pro",
+    "relay-server": "soporte.insist.pro",
+    "api-server": "https://soporte.insist.pro",
+    "key": "37K5AQfQ1JA5f6xQ9TsCXgcVCJhskIewBtvLKoe8v5s=",
+    "hide-server-settings": "Y",
+    "hide-powered-by-me": "Y"
+  },
+  "default-settings": {
+    "allow-auto-update": "Y",
+    "enable-check-update": "Y",
+    "enable-lan-discovery": "N"
+  }
+}
