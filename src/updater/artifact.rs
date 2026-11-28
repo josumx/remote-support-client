@@ -157,9 +157,9 @@ fn read_limited_response_bytes<R: Read>(
 pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     let parsed = url::Url::parse(url).ok()?;
     // Check the raw prefix before Url normalizes default ports.
-    if !url.starts_with("https://github.com/")
+    if !url.starts_with("https://soporte.insist.pro/")
         || parsed.scheme() != "https"
-        || parsed.host_str() != Some("github.com")
+        || parsed.host_str() != Some("soporte.insist.pro")
         || !parsed.username().is_empty()
         || parsed.password().is_some()
         || parsed.port().is_some()
@@ -170,15 +170,13 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     }
 
     let mut segments = parsed.path_segments()?;
-    let owner = segments.next()?;
-    let repo = segments.next()?;
+    let updates = segments.next()?;
     let releases = segments.next()?;
     let download = segments.next()?;
     let tag = segments.next()?;
     let filename = segments.next()?;
 
-    if owner != "rustdesk"
-        || repo != "rustdesk"
+    if updates != "updates"
         || releases != "releases"
         || download != "download"
         || tag.is_empty()
