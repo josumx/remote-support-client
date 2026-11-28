@@ -25,6 +25,8 @@ require("libs/hbb_common/src/config.rs", 'RwLock::new("InsistSoporte".to_owned()
 require("libs/hbb_common/src/config.rs", f'RENDEZVOUS_SERVERS: &[&str] = &["{HOST}"]', "servidor por defecto")
 require("libs/hbb_common/src/config.rs", 'RS_PUB_KEY: &str = "37K5AQfQ1JA5f6xQ9TsCXgcVCJhskIewBtvLKoe8v5s="', "llave pública del servidor")
 
+require("flutter/android/app/build.gradle", 'applicationId "pro.insist.soporte"', "identificador propio en Android")
+
 # 2. Directivas compiladas en el binario
 require("src/common.rs", 'include_str!("../res/insist-client.json")', "directivas integradas")
 try:

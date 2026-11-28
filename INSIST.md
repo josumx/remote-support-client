@@ -31,7 +31,7 @@ GitHub → Actions → «Insist - Compilar cliente» → Run workflow (`targets`
 ## Pendiente
 
 - Iconos y logotipos (siguen siendo los de RustDesk).
-- Identificadores de paquete (`com.carriez.*`) en Android, iOS y macOS.
+- Identificadores de paquete (`com.carriez.*`) en iOS y macOS (Android ya usa `pro.insist.soporte`).
 - Firma de código: Windows (certificado), macOS/iOS (Apple Developer), Android (keystore propio).
 - Publicar los releases firmados en `soporte.insist.pro/updates/`.
 - Los tests de upstream con URLs de GitHub no se han adaptado.
