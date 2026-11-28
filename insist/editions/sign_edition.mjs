@@ -158,12 +158,12 @@ function validateEdition(edition) {
   if (typeof edition['app-name'] !== 'string' || !APP_NAME.test(edition['app-name'])) {
     fail('app-name es obligatorio: letras, números, guiones y guiones bajos, sin empezar por guion');
   }
-  // Lo compilado en override-settings gana a cualquier default-settings: el cliente
-  // consulta primero las directivas forzadas. Ahí un valor del perfil no haría nada.
+  // El cliente consulta primero las directivas forzadas (override-settings), así que
+  // un default-settings del perfil no sustituye lo que lo compilado fuerza.
   const forced = builtinOverrides();
   for (const name of Object.keys(edition['default-settings'] || {})) {
     if (forced.includes(name.replaceAll('_', '-'))) {
-      fail(`default-settings.${name} no tendría efecto: lo compilado lo fija en override-settings; ponlo en override-settings`);
+      fail(`default-settings.${name}: lo compilado fija esta clave en override-settings; para cambiarla ponla ahí también`);
     }
   }
   const overrides = edition['override-settings'] || {};
