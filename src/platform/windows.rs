@@ -2171,8 +2171,8 @@ pub fn prepare_custom_client_update() -> ResultType<bool> {
     Ok(true)
 }
 
-// Insist: the server, key and API are compiled in; renaming the executable
-// (host=...,key=... or an encoded license) must not repoint the client.
+// Insist: only a custom.txt signed with the edition key may repoint the client;
+// renaming the executable (host=...,key=... or an encoded license) must not.
 const INSIST_EXE_NAME_CONFIG: bool = false;
 
 pub fn get_license_from_exe_name() -> ResultType<CustomServer> {

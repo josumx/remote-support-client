@@ -2504,10 +2504,11 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
-    // Insist: a signed edition (custom.txt) may only adjust the client. The built-in
-    // config is applied last so that its server, key, API and policies always win.
-    load_external_custom_client();
+    // Insist: res/insist-client.json holds the defaults (Insist's own server). They are
+    // applied first so that only a custom.txt signed with the edition key, read
+    // afterwards, can replace them. Without a valid custom.txt the defaults stay.
     apply_builtin_client_config();
+    load_external_custom_client();
 }
 
 fn apply_builtin_client_config() {
@@ -2618,8 +2619,8 @@ pub fn get_dst_align_rgba() -> usize {
 }
 
 pub fn read_custom_client(config: &str) {
-    read_signed_custom_client(config);
     apply_builtin_client_config();
+    read_signed_custom_client(config);
 }
 
 fn read_signed_custom_client(config: &str) {

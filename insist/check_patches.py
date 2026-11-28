@@ -87,19 +87,26 @@ for name in sorted(os.listdir(".github/workflows")):
     if extra:
         errors.append(f"SOBRA  .github/workflows/{name}: disparadores automáticos {extra}")
 
-# 6. Ediciones firmadas (custom.txt): llave propia y lo compilado siempre al final
+# 6. Perfiles firmados (custom.txt): lo compilado es el valor por defecto y solo un
+#    custom.txt firmado con la llave de ediciones, aplicado después, puede cambiarlo
 EDITION_KEY = "0yHSGoBvCUXqCQputqLWeKIIVwzMXVkfswJYTiO0YVQ="
 RUSTDESK_CUSTOM_KEY = "5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM="
 SIGNER = "insist/editions/sign_edition.mjs"
+common = read("src/common.rs")
 require("src/common.rs", f'const EDITION_KEY: &str = "{EDITION_KEY}";', "llave pública de ediciones")
+require("src/common.rs", "let Some(pk) = get_rs_pk(EDITION_KEY) else {", "custom.txt se verifica con la llave de ediciones")
 forbid("src/common.rs", RUSTDESK_CUSTOM_KEY, "llave de RustDesk para custom.txt")
 require(SIGNER, f"const PUBLIC_KEY = '{EDITION_KEY}';", "llave pública de ediciones del firmador")
-require("src/common.rs", "    load_external_custom_client();\n    apply_builtin_client_config();\n",
-        "lo compilado se aplica después del custom.txt externo")
-require("src/common.rs", "    read_signed_custom_client(config);\n    apply_builtin_client_config();\n",
-        "lo compilado se aplica después de una edición recibida por FFI")
-if read("src/common.rs").count("sign::verify(&data, &pk)") != 1:
+require("src/common.rs", "    apply_builtin_client_config();\n    load_external_custom_client();\n",
+        "lo compilado se aplica antes del custom.txt externo")
+require("src/common.rs", "    apply_builtin_client_config();\n    read_signed_custom_client(config);\n",
+        "lo compilado se aplica antes de un perfil recibido por FFI")
+if common.count("apply_builtin_client_config();") != 2:
+    errors.append("SOBRA  src/common.rs: lo compilado solo debe aplicarse justo antes de leer un custom.txt")
+if common.count("sign::verify(&data, &pk)") != 1:
     errors.append("SOBRA  src/common.rs: debe haber una sola verificación de firma para custom.txt")
+if common.count("apply_custom_client_config(") != 3:  # definición + lo compilado + lo verificado
+    errors.append("SOBRA  src/common.rs: solo lo compilado y un custom.txt verificado pueden configurar el cliente")
 
 SERVER_KEYS = {"custom-rendezvous-server", "relay-server", "api-server", "key", "rendezvous-servers"}
 editions = sorted(n for n in os.listdir("insist/editions") if n.endswith(".json"))
