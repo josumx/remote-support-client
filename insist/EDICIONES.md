@@ -145,7 +145,7 @@ Hoy CI solo empaqueta el QuickSupport de Insist. Para una empresa hay dos camino
 
 La consulta de versión y la descarga de actualizaciones siguen apuntando a `https://soporte.insist.pro`, también para los clientes de otras empresas. Un perfil no puede cambiarlo. Ver «Limitación: las actualizaciones salen siempre de Insist» en `INSIST.md`.
 
-Si una empresa no debe contactar con el servidor de Insist, su perfil puede desactivar la consulta poniendo en `override-settings` `"enable-check-update": "N"` y `"allow-auto-update": "N"`. En ese caso sus clientes no se actualizan solos.
+Si una empresa no debe contactar con el servidor de Insist, su perfil puede desactivar la consulta automática poniendo en `override-settings` `"enable-check-update": "N"` y `"allow-auto-update": "N"`. En ese caso sus clientes no se actualizan solos.
 
 ## Cambiar la llave de ediciones
 
