@@ -18,6 +18,12 @@ Licencia AGPL-3.0 (ver `LICENCE`): el código de este fork debe ofrecerse a quie
 
 Los workflows automáticos de upstream están desactivados en `.github/workflows-upstream/`.
 
+## Mantenimiento
+
+- `python3 insist/check_patches.py` — verifica los invariantes de seguridad del fork (corre en CI antes de compilar).
+- `insist/sync-upstream.sh <tag>` — trae los cambios de upstream entre la base (`insist/UPSTREAM_BASE`) y un tag nuevo.
+- Los releases se publican en `https://soporte.insist.pro/updates/` con `scripts/publish-client-release.sh` del repo `remote-support`. El cliente no contacta GitHub ni rustdesk.com.
+
 ## Compilar
 
 GitHub → Actions → «Insist - Compilar cliente» → Run workflow (`targets`: `windows`, `macos`, `android`, `linux`, `ios`).

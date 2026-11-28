@@ -13,7 +13,17 @@ on:
         default: "insist-dev"
 
 jobs:
+  check:
+    name: Verificar invariantes del fork
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 insist/check_patches.py
+
   build:
+    needs: [check]
     permissions:
       contents: write
       actions: read
