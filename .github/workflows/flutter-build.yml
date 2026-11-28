@@ -481,6 +481,29 @@ jobs:
           mkdir -p ./SignOutput
           mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
 
+      - name: Build Insist QuickSupport executable
+        # Insist: same binaries as the full edition plus the signed edition file. The packer
+        # extracts custom.txt next to the app executable, where load_custom_client() reads it.
+        # The executable is packed as InsistQuickSupport.exe so that the packer extracts this
+        # edition into its own directory (it is named after the executable) instead of sharing
+        # the full edition's, where a leftover custom.txt would change the full edition too.
+        # ./rustdesk is restored afterwards because the MSI steps below package it.
+        shell: bash
+        if: env.UPLOAD_ARTIFACT == 'true'
+        run: |
+          node insist/editions/sign_edition.mjs verify insist/editions/quicksupport.custom.txt --json insist/editions/quicksupport.json
+          cp insist/editions/quicksupport.custom.txt ./rustdesk/custom.txt
+          mv ./rustdesk/rustdesk.exe ./rustdesk/InsistQuickSupport.exe
+          pushd ./libs/portable
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/InsistQuickSupport.exe
+          popd
+          mv ./rustdesk/InsistQuickSupport.exe ./rustdesk/rustdesk.exe
+          rm -f ./rustdesk/custom.txt
+          test -f ./rustdesk/rustdesk.exe
+          test ! -e ./rustdesk/custom.txt
+          test ! -e ./rustdesk/InsistQuickSupport.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/InsistQuickSupport-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
         with:
@@ -584,6 +607,7 @@ jobs:
           files: |
             ./SignOutput/rustdesk-*.msi
             ./SignOutput/rustdesk-*.exe
+            ./SignOutput/InsistQuickSupport-*.exe
 
   # The fallback for the flutter version, we use Sciter for 32bit Windows.
   build-for-windows-sciter:

@@ -2171,7 +2171,14 @@ pub fn prepare_custom_client_update() -> ResultType<bool> {
     Ok(true)
 }
 
+// Insist: the server, key and API are compiled in; renaming the executable
+// (host=...,key=... or an encoded license) must not repoint the client.
+const INSIST_EXE_NAME_CONFIG: bool = false;
+
 pub fn get_license_from_exe_name() -> ResultType<CustomServer> {
+    if !INSIST_EXE_NAME_CONFIG {
+        bail!("Configuration from the executable name is disabled");
+    }
     let mut exe = std::env::current_exe()?.to_str().unwrap_or("").to_owned();
     // if defined portable appname entry, replace original executable name with it.
     if let Ok(portable_exe) = std::env::var(PORTABLE_APPNAME_RUNTIME_ENV_KEY) {

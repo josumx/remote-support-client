@@ -3,7 +3,7 @@
 
 Se ejecuta en CI antes de compilar y después de cada sincronización con upstream.
 """
-import json, os, re, sys
+import base64, json, os, re, shutil, subprocess, sys
 
 HOST = "soporte.insist.pro"
 errors = []
@@ -86,6 +86,98 @@ for name in sorted(os.listdir(".github/workflows")):
     extra = [t for t in triggers if t not in ("workflow_dispatch", "workflow_call")]
     if extra:
         errors.append(f"SOBRA  .github/workflows/{name}: disparadores automáticos {extra}")
+
+# 6. Ediciones firmadas (custom.txt): llave propia y lo compilado siempre al final
+EDITION_KEY = "0yHSGoBvCUXqCQputqLWeKIIVwzMXVkfswJYTiO0YVQ="
+RUSTDESK_CUSTOM_KEY = "5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM="
+SIGNER = "insist/editions/sign_edition.mjs"
+require("src/common.rs", f'const EDITION_KEY: &str = "{EDITION_KEY}";', "llave pública de ediciones")
+forbid("src/common.rs", RUSTDESK_CUSTOM_KEY, "llave de RustDesk para custom.txt")
+require(SIGNER, f"const PUBLIC_KEY = '{EDITION_KEY}';", "llave pública de ediciones del firmador")
+require("src/common.rs", "    load_external_custom_client();\n    apply_builtin_client_config();\n",
+        "lo compilado se aplica después del custom.txt externo")
+require("src/common.rs", "    read_signed_custom_client(config);\n    apply_builtin_client_config();\n",
+        "lo compilado se aplica después de una edición recibida por FFI")
+if read("src/common.rs").count("sign::verify(&data, &pk)") != 1:
+    errors.append("SOBRA  src/common.rs: debe haber una sola verificación de firma para custom.txt")
+
+SERVER_KEYS = {"custom-rendezvous-server", "relay-server", "api-server", "key", "rendezvous-servers"}
+editions = sorted(n for n in os.listdir("insist/editions") if n.endswith(".json"))
+if "quicksupport.json" not in editions:
+    errors.append("FALTA  insist/editions/quicksupport.json: edición QuickSupport")
+for name in editions:
+    source = os.path.join("insist/editions", name)
+    signed = source[:-len(".json")] + ".custom.txt"
+    try:
+        edition = json.loads(read(source))
+        for section in ("default-settings", "override-settings"):
+            for key in edition.get(section, {}):
+                if key.replace("_", "-") in SERVER_KEYS:
+                    errors.append(f"SOBRA  {source}: {section}.{key} (el servidor va en res/insist-client.json)")
+        if not os.path.isfile(signed):
+            errors.append(f"FALTA  {signed}: edición firmada")
+            continue
+        blob = base64.b64decode(read(signed).strip(), validate=True)
+        if json.loads(blob[64:].decode("utf-8")) != edition:
+            errors.append(f"FALTA  {signed}: no corresponde a {source}; vuelve a firmarla con {SIGNER}")
+        elif shutil.which("node"):
+            result = subprocess.run(["node", SIGNER, "verify", signed, "--json", source],
+                                    capture_output=True, text=True)
+            if result.returncode != 0:
+                errors.append(f"FALTA  {signed}: firma inválida\n       {result.stderr.strip()}")
+        else:
+            print(f"AVISO: sin node no se comprueba la firma de {signed}")
+    except Exception as error:
+        errors.append(f"FALTA  {source}: edición ilegible ({error})")
+try:
+    quick = json.loads(read("insist/editions/quicksupport.json"))
+    for key, value in {"app-name": "InsistQuickSupport", "conn-type": "incoming", "disable-installation": "Y"}.items():
+        if quick.get(key) != value:
+            errors.append(f"FALTA  insist/editions/quicksupport.json: {key} debe ser {value!r}")
+except Exception:
+    pass  # ya se informó arriba
+
+CI = ".github/workflows/flutter-build.yml"
+require(CI, "cp insist/editions/quicksupport.custom.txt ./rustdesk/custom.txt", "empaquetado de QuickSupport")
+require(CI, "test ! -e ./rustdesk/custom.txt", "custom.txt fuera de ./rustdesk antes del MSI")
+require(CI, "./SignOutput/InsistQuickSupport-*.exe", "publicación de QuickSupport")
+
+# 7. El nombre del ejecutable no configura el cliente (Windows)
+require("src/platform/windows.rs", "const INSIST_EXE_NAME_CONFIG: bool = false;", "configuración por nombre de archivo desactivada")
+require("src/platform/windows.rs",
+        "pub fn get_license_from_exe_name() -> ResultType<CustomServer> {\n    if !INSIST_EXE_NAME_CONFIG {\n        bail!(",
+        "configuración por nombre de archivo desactivada")
+
+# 8. Ninguna llave privada versionada
+try:
+    tracked = [f for f in subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True)
+               .stdout.decode().split("\0") if f]
+except Exception:
+    tracked = [os.path.join(folder, name)[2:] for folder, dirs, files in os.walk(".")
+               for name in files if not folder.startswith(("./.git", "./target", "./build"))]
+KEY_FIXTURES = {"libs/hbb_common/tests/data/websocket-key.pem"}  # llave de pruebas de upstream
+KEY_NAME = re.compile(r"(seed|secret|private)[^/]*$|\.(p12|pfx|jks|keystore|p8|key)$|(^|/)id_(rsa|ecdsa|ed25519)$", re.I)
+PEM_PRIVATE = "PRIVATE KEY" + "-----"
+local_seeds = {}
+secrets_dir = os.path.join("..", "data", "secrets")
+if os.path.isdir(secrets_dir):
+    for name in os.listdir(secrets_dir):
+        if "seed" in name:
+            value = read(os.path.join(secrets_dir, name)).strip()
+            if len(value) >= 40:
+                local_seeds[name] = value
+for path in tracked:
+    if path in KEY_FIXTURES or not os.path.isfile(path):
+        continue
+    if KEY_NAME.search(path):
+        errors.append(f"SOBRA  {path}: parece un archivo de llave privada")
+        continue
+    text = read(path)
+    if PEM_PRIVATE in text:
+        errors.append(f"SOBRA  {path}: contiene una llave privada PEM")
+    for name, value in local_seeds.items():
+        if value in text:
+            errors.append(f"SOBRA  {path}: contiene la semilla privada {name}")
 
 if errors:
     print("\n".join(errors))

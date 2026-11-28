@@ -2504,8 +2504,13 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
-    // Insist: la marca y las directivas van compiladas en el binario (res/insist-client.json).
-    // No se acepta ningún custom.txt externo.
+    // Insist: a signed edition (custom.txt) may only adjust the client. The built-in
+    // config is applied last so that its server, key, API and policies always win.
+    load_external_custom_client();
+    apply_builtin_client_config();
+}
+
+fn apply_builtin_client_config() {
     match serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(
         include_str!("../res/insist-client.json"),
     ) {
@@ -2514,11 +2519,10 @@ pub fn load_custom_client() {
     }
 }
 
-#[allow(dead_code)]
 fn load_external_custom_client() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
-        read_custom_client(data.trim());
+        read_signed_custom_client(data.trim());
         return;
     }
     let Some(path) = std::env::current_exe().map_or(None, |x| x.parent().map(|x| x.to_path_buf()))
@@ -2533,7 +2537,7 @@ fn load_external_custom_client() {
             log::error!("Failed to read custom client config");
             return;
         };
-        read_custom_client(&data.trim());
+        read_signed_custom_client(&data.trim());
     }
 }
 
@@ -2614,12 +2618,18 @@ pub fn get_dst_align_rgba() -> usize {
 }
 
 pub fn read_custom_client(config: &str) {
+    read_signed_custom_client(config);
+    apply_builtin_client_config();
+}
+
+fn read_signed_custom_client(config: &str) {
     let Ok(data) = decode64(config) else {
         log::error!("Failed to decode custom client config");
         return;
     };
-    const KEY: &str = "5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM=";
-    let Some(pk) = get_rs_pk(KEY) else {
+    // Insist edition signing key (insist/editions/sign_edition.mjs), not RustDesk's.
+    const EDITION_KEY: &str = "0yHSGoBvCUXqCQputqLWeKIIVwzMXVkfswJYTiO0YVQ=";
+    let Some(pk) = get_rs_pk(EDITION_KEY) else {
         log::error!("Failed to parse public key of custom client");
         return;
     };

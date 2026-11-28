@@ -1,0 +1,14 @@
+{
+  "app-name": "InsistQuickSupport",
+  "conn-type": "incoming",
+  "disable-installation": "Y",
+  "disable-ab": "Y",
+  "disable-account": "Y",
+  "override-settings": {
+    "verification-method": "use-temporary-password",
+    "hide-server-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y"
+  }
+}
