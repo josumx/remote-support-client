@@ -126,8 +126,13 @@ function validateServer(server) {
     fail('override-settings.api-server debe ser una URL (https://host)');
   }
   if (!['https:', 'http:'].includes(api.protocol)) fail('override-settings.api-server debe empezar por https:// (o http://)');
-  if (api.username || api.password || api.search || api.hash || api.pathname !== '/' || server['api-server'].endsWith('/')) {
-    fail('override-settings.api-server debe ser solo esquema, host y puerto, sin ruta ni barra final');
+  // El cliente arma las URLs como «<api-server>/api/...», así que admite una sub-ruta
+  // (p. ej. https://host/soporte cuando /api/ ya lo usa otra aplicación del mismo host).
+  const apiPath = api.pathname === '/' ? '' : api.pathname;
+  if (api.username || api.password || api.search || api.hash || server['api-server'].endsWith('/')
+      || !/^(\/[A-Za-z0-9_-]+)*$/.test(apiPath)
+      || server['api-server'] !== `${api.protocol}//${api.host}${apiPath}`) {
+    fail('override-settings.api-server debe ser esquema, host, puerto y, si acaso, una sub-ruta simple (letras, números, - y _), sin barra final, consulta ni credenciales');
   }
   const key = decodeStrictBase64(server.key, 'override-settings.key');
   if (key.length !== 32) fail('override-settings.key debe ser la llave pública del servidor (32 bytes en base64)');

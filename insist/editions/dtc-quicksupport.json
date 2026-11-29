@@ -5,9 +5,9 @@
   "disable-ab": "Y",
   "disable-account": "Y",
   "override-settings": {
-    "custom-rendezvous-server": "admin.insist.pro",
-    "relay-server": "admin.insist.pro",
-    "api-server": "http://admin.insist.pro:21114",
+    "custom-rendezvous-server": "app.dtcmachinery.com",
+    "relay-server": "app.dtcmachinery.com",
+    "api-server": "https://app.dtcmachinery.com/soporte",
     "key": "M21WVkJ3180PRiefxqJXX9eARccYJoWLEeh+alwERwQ=",
     "verification-method": "use-temporary-password",
     "hide-server-settings": "Y",

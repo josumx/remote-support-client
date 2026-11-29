@@ -89,7 +89,7 @@ CI lo empaqueta al compilar Windows como `InsistQuickSupport-<versión>-<arquite
 - `override-settings` fuerza un valor; el usuario no puede cambiarlo. `default-settings` solo da el valor inicial.
 - Servidor de la empresa, siempre las cuatro claves y siempre en `override-settings`:
   - `custom-rendezvous-server` y `relay-server`: `host` u `host:puerto`, sin `https://`.
-  - `api-server`: `https://host` (o `http://host:puerto`), sin ruta ni barra final.
+  - `api-server`: `https://host` (o `http://host:puerto`), sin barra final. Admite una sub-ruta simple (`https://host/soporte`) cuando `/api/` ya lo ocupa otra aplicación del mismo host; el proxy debe reenviar `/soporte/api/` a `/api/` de la consola.
   - `key`: la llave pública del servidor de la empresa (el contenido de su `id_ed25519.pub`, 32 bytes en base64).
 
 `insist/editions/ejemplo-empresa.json` es un ejemplo completo con datos ficticios (`example.com`). Sirve de plantilla y **no se firma**: la herramienta se niega a firmar perfiles que apunten a dominios reservados para ejemplos, y `check_patches.py` falla si aparece un `custom.txt` suyo.
