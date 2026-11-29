@@ -22,6 +22,7 @@ pub(crate) use offline::{verify_offline_update_metadata, OfflineUpdateMetadataRe
 
 const UPDATE_METADATA_SIGNATURE_CONTEXT: &[u8] = b"RustDesk update metadata v1\n";
 const UPDATE_APP: &str = "rustdesk";
+#[allow(dead_code)]
 pub(crate) const PUBLIC_UPDATE_PACKAGE_ID: &str = "rustdesk";
 const METADATA_SCHEMA_VERSION: u32 = 1;
 const SIGNATURE_SCHEMA_VERSION: u32 = 1;
@@ -162,7 +163,7 @@ pub(crate) fn verify_update_metadata(
         signature_bytes,
         VerificationOptions {
             requirements: metadata_requirements,
-            expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
+            expected_package_id: hbb_common::brand::UPDATE_PACKAGE_ID,
             artifact_url_policy,
             trusted_keys: TRUSTED_UPDATE_KEYS,
         },

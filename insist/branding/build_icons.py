@@ -1,38 +1,66 @@
 #!/usr/bin/env python3
-"""Regenera todos los recursos gráficos de marca de «Insist Soporte».
+"""Genera el juego de iconos de una marca (insist/brands/<id>/icons/).
 
-Parte de los maestros vectoriales de este directorio (icon.svg, icon-small.svg,
-symbol-mono.svg, logo.svg y logo-white.svg) y sobrescribe los iconos del cliente
-conservando nombre, formato y dimensiones de los originales de RustDesk.
+Parte de los maestros vectoriales de la marca (icon.svg, icon-small.svg,
+symbol-mono.svg, logo.svg y logo-white.svg, en insist/brands/<id>/masters/) y de la
+paleta «icons» de su brand.json, y escribe cada icono en insist/brands/<id>/icons/<ruta
+en el árbol> conservando nombre, formato y dimensiones de los originales de RustDesk.
+Nunca escribe en el árbol del cliente: eso lo hace `apply.py <id>`, que copia el juego.
+Los dos iconos de 128 px de la interfaz Sciter (los que apply.py incrusta en src/ui.rs)
+se guardan en _sciter/mac-128.png y _sciter/app-128.png.
 
 Uso (desde cualquier directorio):
-    python3 insist/branding/build_icons.py                  regenera todo
-    python3 insist/branding/build_icons.py --only windows   solo un grupo (windows, app, android, apple)
-    python3 insist/branding/build_icons.py --check          no escribe: valida formato y dimensiones
-    python3 insist/branding/build_icons.py --compare REF    tabla «original en REF» contra «actual»
-    python3 insist/branding/build_icons.py --sheet hoja.png hoja de contacto para revisar la legibilidad
-    python3 insist/branding/build_icons.py --home-logo      añade además el logotipo de la pantalla principal
+    python3 insist/branding/build_icons.py --brand ID                  genera todo el juego
+    python3 insist/branding/build_icons.py --brand ID --only windows   solo un grupo (windows, app, android, apple)
+    python3 insist/branding/build_icons.py --brand ID --check          no escribe: valida formato y dimensiones del juego
+    python3 insist/branding/build_icons.py --brand ID --verify         no escribe: regenera en un directorio temporal y compara byte a byte
+    python3 insist/branding/build_icons.py --brand ID --capture        copia al juego los iconos que hay ahora en el árbol
+    python3 insist/branding/build_icons.py --brand ID --compare REF    tabla «original en REF» contra «juego»
+    python3 insist/branding/build_icons.py --brand ID --sheet hoja.png hoja de contacto para revisar la legibilidad
+    --masters DIR   maestros (por defecto, insist/brands/ID/masters)
+    --out DIR       juego de iconos (por defecto, insist/brands/ID/icons)
 
-Dependencias: python3 >= 3.8 (solo biblioteca estándar) y rsvg-convert de librsvg >= 2.52
-(`brew install librsvg` o `apt install librsvg2-bin`). No usa Pillow ni ImageMagick.
+El logotipo de la pantalla principal (flutter/assets/logo_light.png y logo_dark.png) se
+genera cuando brand.json dice icons.home_logo = true.
+
+Al generar el juego completo se escribe además _source.sha256, la huella de los cinco
+maestros y de la paleta. insist/check_patches.py la recalcula: si cambian los maestros o
+los colores de una marca hay que volver a generar su juego (y --verify lo comprueba).
+
+Dependencias: python3 >= 3.8 (solo biblioteca estándar) y, para generar, verificar o
+componer la hoja, rsvg-convert de librsvg >= 2.52 (`brew install librsvg` o
+`apt install librsvg2-bin`). No usa Pillow ni ImageMagick. Los bytes generados dependen
+de las versiones de librsvg, cairo y zlib: los iconos se generan en el equipo de
+desarrollo y se versionan; CI no los regenera.
 """
-import argparse, base64, re, shutil, struct, subprocess, sys, zlib
+import argparse, base64, hashlib, json, re, shutil, struct, subprocess, sys, tempfile, zlib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
+BRANDS = "insist/brands"
+MASTER_NAMES = ("icon", "icon-small", "symbol-mono", "logo", "logo-white")
+# Huella de los maestros y de la paleta con que se generó el juego completo. check_patches.py
+# la recalcula (apply.icons_source_digest): un juego que ya no corresponde no se compila.
+STAMP = "_source.sha256"
 SMALL_MAX = 40  # hasta este tamaño (px) se usa la variante óptica pequeña
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 SVG_NS = 'xmlns="http://www.w3.org/2000/svg"'
-SHADOW = ('<filter id="insist-shadow" x="-20%" y="-20%" width="140%" height="150%">'
-          '<feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#241619" flood-opacity="0.30"/></filter>')
+
+# Los fija main() a partir de --brand: carpeta de maestros y paleta «icons» de brand.json.
+MASTERS = None
+INK = TILE = PAPER = ACCENT = ""
+
+
+def shadow():
+    return ('<filter id="brand-shadow" x="-20%" y="-20%" width="140%" height="150%">'
+            f'<feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="{INK}" flood-opacity="0.30"/></filter>')
 
 
 # ---------------------------------------------------------------- maestros
 
 def master(name):
     """Devuelve (ancho, alto, contenido) de un maestro, sin la etiqueta <svg> raíz."""
-    text = (HERE / f"{name}.svg").read_text(encoding="utf-8")
+    text = (MASTERS / f"{name}.svg").read_text(encoding="utf-8")
     text = re.sub(r"<\?xml.*?\?>|<!--.*?-->", "", text, flags=re.S)
     match = re.search(r'<svg\b[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"[^>]*>(.*)</svg>', text, re.S)
     if not match:
@@ -74,16 +102,16 @@ def c_icon(px):                 # loseta clara a sangre con los arcos
 
 
 def c_ios(px):                  # cuadrado opaco: iOS aplica su propia máscara
-    return doc(f'<rect width="1024" height="1024" fill="#ffffff"/>{part(variant(px), "symbol")}')
+    return doc(f'<rect width="1024" height="1024" fill="{TILE}"/>{part(variant(px), "symbol")}')
 
 
 def c_android_legacy(px):       # loseta con margen y sombra
-    return doc(f'<defs>{SHADOW}</defs><g filter="url(#insist-shadow)">{placed(master(variant(px))[2], 0.86, cy=504)}</g>')
+    return doc(f'<defs>{shadow()}</defs><g filter="url(#brand-shadow)">{placed(master(variant(px))[2], 0.86, cy=504)}</g>')
 
 
 def c_android_round(px):
-    return doc(f'<defs>{SHADOW}</defs><circle cx="512" cy="504" r="446" fill="#ffffff" filter="url(#insist-shadow)"/>'
-               f'<circle cx="512" cy="504" r="440" fill="none" stroke="#241619" stroke-opacity="0.12" stroke-width="12"/>'
+    return doc(f'<defs>{shadow()}</defs><circle cx="512" cy="504" r="446" fill="{TILE}" filter="url(#brand-shadow)"/>'
+               f'<circle cx="512" cy="504" r="440" fill="none" stroke="{INK}" stroke-opacity="0.12" stroke-width="12"/>'
                + placed(part(variant(px), "symbol"), 0.80, cy=504))
 
 
@@ -94,7 +122,7 @@ def c_android_foreground(px):   # icono adaptable: el símbolo cabe en la zona s
 def c_mac(px):                  # retícula de macOS: loseta al 80 % con sombra
     if px <= SMALL_MAX:
         return doc(placed(master("icon-small")[2], 0.90))
-    return doc(f'<defs>{SHADOW}</defs><g filter="url(#insist-shadow)">{placed(master("icon")[2], 0.805)}</g>')
+    return doc(f'<defs>{shadow()}</defs><g filter="url(#brand-shadow)">{placed(master("icon")[2], 0.805)}</g>')
 
 
 def c_sciter_mac(px):           # 128 px dentro de un lienzo de 160, como el original
@@ -299,19 +327,19 @@ def design_sheet():
     white_inner = master("logo-white")[2]
     scale = 250 / logo_w
     body = (
-        '<rect width="600" height="600" fill="#f4efef"/>'
+        f'<rect width="600" height="600" fill="{PAPER}"/>'
         f'<g transform="translate(30 30) scale({250 / 1024:.10g})">{master("icon")[2]}</g>'
         f'<g transform="translate(320 30) scale({120 / 1024:.10g})">{master("icon-small")[2]}</g>'
-        f'<g transform="translate(470 30) scale({100 / 1024:.10g})" color="#241619">{part("symbol-mono", "symbol")}</g>'
-        '<rect x="320" y="170" width="250" height="110" rx="12" fill="#241619"/>'
+        f'<g transform="translate(470 30) scale({100 / 1024:.10g})" color="{INK}">{part("symbol-mono", "symbol")}</g>'
+        f'<rect x="320" y="170" width="250" height="110" rx="12" fill="{INK}"/>'
         f'<g transform="translate(395 175) scale({100 / 1024:.10g})" color="#ffffff">{part("symbol-mono", "symbol")}</g>'
-        '<rect x="30" y="320" width="540" height="1" fill="#241619" fill-opacity="0.15"/>'
+        f'<rect x="30" y="320" width="540" height="1" fill="{INK}" fill-opacity="0.15"/>'
         f'<g transform="translate(30 350) scale({scale:.10g})">{logo_inner}</g>'
-        '<rect x="310" y="340" width="260" height="126" rx="12" fill="#241619"/>'
+        f'<rect x="310" y="340" width="260" height="126" rx="12" fill="{INK}"/>'
         f'<g transform="translate(320 {350 + 0:g}) scale({240 / logo_w:.10g})">{white_inner}</g>'
-        '<rect x="30" y="500" width="70" height="70" rx="10" fill="#d81f26"/>'
-        '<rect x="115" y="500" width="70" height="70" rx="10" fill="#241619"/>'
-        '<rect x="200" y="500" width="70" height="70" rx="10" fill="#ffffff" stroke="#241619" stroke-opacity="0.2"/>'
+        f'<rect x="30" y="500" width="70" height="70" rx="10" fill="{ACCENT}"/>'
+        f'<rect x="115" y="500" width="70" height="70" rx="10" fill="{INK}"/>'
+        f'<rect x="200" y="500" width="70" height="70" rx="10" fill="{TILE}" stroke="{INK}" stroke-opacity="0.2"/>'
     )
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Generado por insist/branding/build_icons.py: no editar a mano. -->\n'
             f'<svg {SVG_NS} width="600" height="600" viewBox="0 0 600 600">\n{body}\n</svg>\n').encode("utf-8")
@@ -319,26 +347,27 @@ def design_sheet():
 
 # ------------------------------------------------- interfaz Sciter (src/ui.rs)
 
+# Los dos iconos de 128 px incrustados en get_icon(): primero el de macOS, luego el del resto.
+# Aquí solo se generan como PNG; quien los incrusta en src/ui.rs es apply.py.
 SCITER = "src/ui.rs"
 SCITER_RE = re.compile(r'"data:image/png;base64,([A-Za-z0-9+/=]+)"')
+SCITER_DIR = "_sciter/"
+SCITER_MAC = SCITER_DIR + "mac-128.png"
+SCITER_APP = SCITER_DIR + "app-128.png"
 
 
-def sciter_patch():
-    """Sustituye los dos iconos de 128 px incrustados en get_icon(): primero macOS, luego el resto."""
-    text = (ROOT / SCITER).read_text(encoding="utf-8")
-    if len(SCITER_RE.findall(text)) != 2:
+def sciter_from_tree():
+    """Los dos PNG incrustados ahora mismo en src/ui.rs, por su ruta dentro del juego."""
+    found = SCITER_RE.findall((ROOT / SCITER).read_text(encoding="utf-8"))
+    if len(found) != 2:
         sys.exit(f"{SCITER}: se esperaban exactamente dos iconos incrustados en base64")
-    icons = iter((render_png(c_sciter_mac, 128), render_png(c_icon, 128)))
-    return SCITER_RE.sub(lambda _: '"data:image/png;base64,' + base64.b64encode(next(icons)).decode("ascii") + '"', text).encode("utf-8")
+    return {SCITER_MAC: base64.b64decode(found[0]), SCITER_APP: base64.b64decode(found[1])}
 
 
 # ------------------------------------------------------------- descripción
 
 def describe(data, path):
     """Formato y dimensiones de un recurso, en una línea comparable."""
-    if path == SCITER:
-        found = SCITER_RE.findall(data.decode("utf-8", "replace"))
-        return "RS " + " + ".join(describe(base64.b64decode(item), "x.png") for item in found)
     if data.startswith(PNG_SIG):
         w, h, depth, ctype = struct.unpack(">IIBB", data[16:26])
         kind = {0: "gris", 2: "RGB", 3: "paleta", 4: "gris+alfa", 6: "RGBA"}.get(ctype, str(ctype))
@@ -379,14 +408,13 @@ def same_shape(old, new):
     """Compara formato y dimensiones; en PNG no se exige el mismo tipo de color."""
     if old.startswith("PNG") and new.startswith("PNG"):
         return old.split()[:2] == new.split()[:2]
-    if old.startswith("RS") and new.startswith("RS"):
-        return [p.split()[:2] for p in old[3:].split(" + ")] == [p.split()[:2] for p in new[3:].split(" + ")]
     return old == new
 
 
 # ---------------------------------------------------------------- destinos
 
 TARGETS = []   # (grupo, ruta, descripción esperada, función que devuelve los bytes)
+HOME_LOGOS = ("flutter/assets/logo_light.png", "flutter/assets/logo_dark.png")
 
 
 def add(group, path, spec, produce):
@@ -398,6 +426,7 @@ def add_png(group, path, px, comp, alpha=True, h=None):
 
 
 def define_targets(home_logo):
+    TARGETS.clear()
     # (a) Windows
     add("windows", "res/icon.ico", "ICO " + " ".join(f"{s}x{s}/32bpp/bmp" for s in (16, 32, 48, 64, 128)),
         lambda: ico([(s, "bmp", c_icon) for s in (16, 32, 48, 64, 128)]))
@@ -414,7 +443,7 @@ def define_targets(home_logo):
     add("app", "res/scalable.svg", "SVG ancho=32 alto=32 viewBox=32x32",
         lambda: svg_file(master("icon")[2], 32, 32, 32 / 1024))
     add("app", "res/logo-header.svg", "SVG ancho=1000 alto=286.6 viewBox=-",
-        lambda: logo_svg("logo", 1000, 286.6, background="#f4efef", margin=0.16, viewbox=False))
+        lambda: logo_svg("logo", 1000, 286.6, background=PAPER, margin=0.16, viewbox=False))
     add("app", "res/rustdesk-banner.svg", "SVG ancho=- alto=- viewBox=113.652x26",
         lambda: logo_svg("logo", 113.652, 26, width_attr=False))
     add("app", "res/design.svg", "SVG ancho=600 alto=600 viewBox=600x600", design_sheet)
@@ -423,10 +452,11 @@ def define_targets(home_logo):
     add_png("app", "res/64x64.png", 64, c_icon)
     add_png("app", "res/128x128.png", 128, c_icon)
     add_png("app", "res/128x128@2x.png", 256, c_icon)
-    add("app", SCITER, "RS PNG 128x128 RGBA + PNG 128x128 RGBA", sciter_patch)
+    add_png("app", SCITER_MAC, 128, c_sciter_mac)
+    add_png("app", SCITER_APP, 128, c_icon)
     if home_logo:   # gancho de upstream para clientes con marca: como máximo 300 x 60 lógicos
-        add_png("app", "flutter/assets/logo_light.png", 427, c_logo("logo", 427, 180), h=180)
-        add_png("app", "flutter/assets/logo_dark.png", 427, c_logo("logo-white", 427, 180), h=180)
+        add_png("app", HOME_LOGOS[0], 427, lambda px: c_logo("logo", 427, 180), h=180)
+        add_png("app", HOME_LOGOS[1], 427, lambda px: c_logo("logo-white", 427, 180), h=180)
 
     # (c) Android
     res = "flutter/android/app/src/main/res"
@@ -451,6 +481,16 @@ def define_targets(home_logo):
         add_png("apple", f"{ios}/Icon-App-{name}.png", px, c_ios, alpha=False)
 
 
+def target_paths(home_logo):
+    """Rutas en el árbol del cliente, en orden: 54, o 56 con el logotipo de la pantalla principal.
+
+    No incluye los dos PNG de Sciter, que no son archivos del árbol. apply.py lleva la
+    misma lista como literal (ICON_TARGETS y OPTIONAL_ICON_TARGETS).
+    """
+    define_targets(home_logo)
+    return [path for _, path, _, _ in TARGETS if not path.startswith(SCITER_DIR)]
+
+
 # ------------------------------------------------------- hoja de contacto
 
 def upscale(data, factor):
@@ -463,7 +503,7 @@ def upscale(data, factor):
 
 
 def contact_sheet(path):
-    backgrounds = (("#ffffff", "#241619"), ("#dfe6ee", "#241619"), ("#1f1f1f", "#f2f2f2"))
+    backgrounds = (("#ffffff", INK), ("#dfe6ee", INK), ("#1f1f1f", "#f2f2f2"))
     sizes, zooms = (16, 32, 48, 128, 256), ((16, 8), (32, 4), (48, 3))
     rows = [
         ("Icono de la app (Windows, Linux, recursos)", c_icon, sizes, zooms),
@@ -497,7 +537,7 @@ def contact_sheet(path):
                 body.append(image(upscale(rsvg(comp(size), size, size), factor), x, y + label_h + pad, size * factor))
                 body.append(f'<text x="{x}" y="{y + label_h + row_h - 8}" font-size="11" fill="{ink}" font-family="Helvetica, Arial, sans-serif">{size} px ×{factor}</text>')
                 x += size * factor + pad
-        body.append(f'<text x="{pad}" y="{y + 18}" font-size="15" font-weight="bold" fill="#241619" font-family="Helvetica, Arial, sans-serif">{title}</text>')
+        body.append(f'<text x="{pad}" y="{y + 18}" font-size="15" font-weight="bold" fill="{INK}" font-family="Helvetica, Arial, sans-serif">{title}</text>')
         y += label_h + row_h + pad
     width = pad + len(backgrounds) * (band_w + pad)
     sheet = f'<svg {SVG_NS} width="{width}" height="{y}" viewBox="0 0 {width} {y}"><rect width="100%" height="100%" fill="#9aa3ad"/>{"".join(body)}</svg>'
@@ -509,18 +549,64 @@ def contact_sheet(path):
 
 # -------------------------------------------------------------------- main
 
+def load_icons(brand_id):
+    """Sección «icons» del brand.json de la marca: los cuatro colores, home_logo y la sección tal cual."""
+    try:
+        icons = json.loads((ROOT / BRANDS / brand_id / "brand.json").read_text(encoding="utf-8"))["icons"]
+        colors = [icons[name] for name in ("ink", "tile", "paper", "accent")]
+        home_logo = icons["home_logo"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"{BRANDS}/{brand_id}/brand.json: no se pudo leer la sección «icons» ({error})")
+    if type(home_logo) is not bool or not all(isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in colors):
+        sys.exit(f"{BRANDS}/{brand_id}/brand.json: «icons» debe traer cuatro colores #rrggbb y home_logo true o false")
+    return colors, home_logo, icons
+
+
+def source_digest(masters, icons):
+    """sha256 de los cinco maestros (con finales LF) y de la sección «icons» de brand.json.
+
+    Es el mismo cálculo que apply.icons_source_digest; una prueba lo comprueba.
+    """
+    digest = hashlib.sha256()
+    for name in MASTER_NAMES:
+        data = (Path(masters) / f"{name}.svg").read_bytes().replace(b"\r\n", b"\n")
+        digest.update(f"{name}.svg {len(data)}\n".encode("ascii") + data)
+    digest.update(json.dumps(icons, sort_keys=True).encode("ascii"))
+    return digest.hexdigest()
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Regenera los recursos gráficos de Insist Soporte.")
+    global MASTERS, INK, TILE, PAPER, ACCENT
+    parser = argparse.ArgumentParser(description="Genera el juego de iconos de una marca de insist/brands.")
+    parser.add_argument("--brand", required=True, metavar="ID", help="carpeta de insist/brands (insist, dtc...)")
+    parser.add_argument("--masters", metavar="DIR", help="maestros vectoriales (por defecto, insist/brands/ID/masters)")
+    parser.add_argument("--out", metavar="DIR", help="juego de iconos (por defecto, insist/brands/ID/icons)")
     parser.add_argument("--only", help="grupos separados por comas: windows, app, android, apple")
-    parser.add_argument("--check", action="store_true", help="no escribe; valida formato y dimensiones de lo que hay en disco")
+    parser.add_argument("--check", action="store_true", help="no escribe; valida formato y dimensiones de lo que hay en el juego")
+    parser.add_argument("--verify", action="store_true", help="no escribe; regenera en un directorio temporal y compara byte a byte con el juego")
+    parser.add_argument("--capture", action="store_true", help="copia al juego los iconos del árbol y los dos PNG incrustados en src/ui.rs")
     parser.add_argument("--compare", metavar="REF", help="compara con los originales de una referencia de git (p. ej. 95cca3f o origin/main)")
     parser.add_argument("--sheet", metavar="PNG", help="escribe una hoja de contacto y termina")
-    parser.add_argument("--home-logo", action="store_true", help="genera también flutter/assets/logo_light.png y logo_dark.png")
     args = parser.parse_args()
 
-    if not shutil.which("rsvg-convert"):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,15}", args.brand):
+        sys.exit("--brand: identificador de marca inválido")
+    if sum(map(bool, (args.check, args.verify, args.capture, args.compare, args.sheet))) > 1:
+        sys.exit("--check, --verify, --capture, --compare y --sheet no se pueden combinar")
+    (INK, TILE, PAPER, ACCENT), home_logo, icons_section = load_icons(args.brand)
+    MASTERS = Path(args.masters) if args.masters else ROOT / BRANDS / args.brand / "masters"
+    out = Path(args.out) if args.out else ROOT / BRANDS / args.brand / "icons"
+    renders = not (args.check or args.capture or args.compare)
+    if renders and not shutil.which("rsvg-convert"):
         sys.exit("Falta rsvg-convert (librsvg): `brew install librsvg` o `apt install librsvg2-bin`.")
-    define_targets(args.home_logo or (ROOT / "flutter/assets/logo_light.png").exists())
+    if renders and not MASTERS.is_dir():
+        sys.exit(f"No existe la carpeta de maestros: {MASTERS}")
+    define_targets(home_logo)
     if args.sheet:
         contact_sheet(Path(args.sheet))
         return
@@ -528,12 +614,33 @@ def main():
     unknown = groups - {group for group, *_ in TARGETS}
     if unknown:
         sys.exit(f"Grupo desconocido: {', '.join(sorted(unknown))}")
-    failures = 0
+    sciter = sciter_from_tree() if args.capture and "app" in groups else {}
+    scratch = Path(tempfile.mkdtemp(prefix="build_icons-")) if args.verify else None
+    failures = compared = 0
     for group, path, spec, produce in TARGETS:
         if group not in groups:
             continue
-        target = ROOT / path
-        if args.compare:
+        target = out / path
+        if args.capture:
+            if path in sciter:
+                data = sciter[path]
+            elif (ROOT / path).is_file():
+                data = (ROOT / path).read_bytes()
+            else:
+                sys.exit(f"{path}: no existe en el árbol")
+            found = describe(data, path)
+            ok = found == spec
+            failures += not ok
+            write(target, data)
+            print(f"{'OK ' if ok else 'MAL'} {path}: {found}" + ("" if ok else f"  (se esperaba {spec})"))
+        elif args.verify:
+            data = produce()
+            write(scratch / path, data)
+            state = "idéntico" if target.is_file() and target.read_bytes() == data else "difiere del juego" if target.is_file() else "falta en el juego"
+            failures += state != "idéntico"
+            compared += 1
+            print(f"{'OK ' if state == 'idéntico' else 'MAL'} {path}: {state}")
+        elif args.compare:
             shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{args.compare}:{path}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             old = describe(shown.stdout, path) if shown.returncode == 0 else "(no existía)"
             new = describe(target.read_bytes(), path) if target.exists() else "(falta)"
@@ -550,10 +657,45 @@ def main():
             found = describe(data, path)
             if found != spec:
                 sys.exit(f"{path}: se generó «{found}» y se esperaba «{spec}»")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            write(target, data)
             print(f"{path}: {found}")
-    if failures:
+    if not args.only and not (args.check or args.compare or args.capture):
+        # Juego completo generado con estos maestros y esta paleta: se deja (o se comprueba) su huella.
+        stamp = (source_digest(MASTERS, icons_section) + "\n").encode("ascii")
+        if args.verify:
+            state = "idéntico" if (out / STAMP).is_file() and (out / STAMP).read_bytes() == stamp else "no corresponde a los maestros y la paleta actuales"
+            failures += state != "idéntico"
+            print(f"{'OK ' if state == 'idéntico' else 'MAL'} {STAMP}: {state}")
+        else:
+            write(out / STAMP, stamp)
+            print(f"{STAMP}: huella de los maestros y la paleta")
+    elif args.capture and (out / STAMP).is_file():
+        # Lo capturado del árbol no acredita con qué maestros se generó.
+        (out / STAMP).unlink()
+        print(f"{STAMP}: eliminado; genera el juego completo para recuperarla")
+    if not args.only and not (args.check or args.compare) and out.is_dir():
+        # Con el juego completo a la vista: lo que hay en él y no es un destino.
+        expected = {path for _, path, _, _ in TARGETS} | {STAMP}
+        for item in sorted(out.rglob("*")):
+            path = item.relative_to(out).as_posix()
+            if not item.is_file() or item.name.startswith(".") or path in expected:
+                continue
+            if args.verify:
+                failures += 1
+                print(f"MAL {path}: sobra en el juego")
+            elif path in HOME_LOGOS:    # brand.json ya no pide el logotipo de la pantalla principal
+                item.unlink()
+                print(f"{path}: eliminado (icons.home_logo es false)")
+            else:
+                print(f"AVISO {path}: no pertenece al juego")
+    if args.verify:
+        sciter_count = sum(1 for _, path, _, _ in TARGETS if path.startswith(SCITER_DIR) and "app" in groups)
+        print(f"Comparados {compared - sciter_count} archivo(s) y {sciter_count} PNG de Sciter con {out}")
+        if failures:
+            sys.exit(f"{failures} recurso(s) no coinciden con el juego; lo regenerado queda en {scratch}")
+        shutil.rmtree(scratch)
+        print("Todos idénticos.")
+    elif failures:
         sys.exit(f"{failures} recurso(s) no conservan formato o dimensiones.")
 
 

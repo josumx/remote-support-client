@@ -191,7 +191,7 @@ function isExample(server) {
 function describe(edition, server) {
   const target = server
     ? `servidor ${server['custom-rendezvous-server']} (relay ${server['relay-server']}, API ${server['api-server']})`
-    : 'servidor por defecto de Insist (compilado)';
+    : 'servidor compilado de la marca';
   return `perfil «${edition['app-name']}», ${target}`;
 }
 

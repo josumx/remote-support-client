@@ -18,6 +18,7 @@ import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
+import 'package:flutter_hbb/brand.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -432,7 +433,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
       String btnText = isToUpdate ? 'Update' : 'Download';
       GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://soporte.insist.pro/');
+        final Uri url = Uri.parse(kBrandHomeUrl);
         await launchUrl(url);
       };
       if (isToUpdate) {
@@ -448,7 +449,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           closeButton: true,
           help: isToUpdate ? 'Changelog' : null,
           link: isToUpdate
-              ? 'https://soporte.insist.pro/updates/releases/tag/${bind.mainGetNewVersion()}'
+              ? '$kBrandReleaseTagUrlPrefix${bind.mainGetNewVersion()}'
               : null);
     }
     if (systemError.isNotEmpty) {

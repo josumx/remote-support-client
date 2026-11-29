@@ -60,3 +60,6 @@ flutter/web/
 /third_party/libdrmtap/
 # Local git worktrees
 .worktrees/
+# Juegos de iconos y maestros de cada marca (las reglas *png y *svg de arriba los descartarían)
+!/insist/brands/**/*.png
+!/insist/brands/**/*.svg

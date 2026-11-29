@@ -1066,7 +1066,7 @@ pub fn check_software_update() {
 
 pub(crate) fn release_id_from_update_url(update_url: &str) -> ResultType<String> {
     let url = url::Url::parse(update_url)?;
-    if url.scheme() != "https" || url.host_str() != Some("soporte.insist.pro") {
+    if url.scheme() != "https" || url.host_str() != Some(hbb_common::brand::UPDATE_HOST) {
         bail!(
             "Update URL is not a GitHub HTTPS release URL: {}",
             update_url
@@ -1305,7 +1305,7 @@ fn get_api_server_(api: String, custom: String) -> String {
             return format!("http://{}", s);
         }
     }
-    "https://soporte.insist.pro".to_owned()
+    hbb_common::brand::API_SERVER.to_owned()
 }
 
 #[inline]
@@ -2644,6 +2644,18 @@ fn read_signed_custom_client(config: &str) {
         log::error!("Failed to parse custom client config");
         return;
     };
+    // Insist: a signed profile only applies to the brand it was made for. Its app-name
+    // must be this brand's full edition or its QuickSupport edition (insist/EDICIONES.md).
+    let profile_app_name = data
+        .get("app-name")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if profile_app_name != hbb_common::brand::APP_NAME
+        && profile_app_name != hbb_common::brand::QS_APP_NAME
+    {
+        log::error!("Custom client config is for another brand");
+        return;
+    }
     apply_custom_client_config(data);
 }
 
@@ -3144,35 +3156,41 @@ mod tests {
     }
 
     #[test]
-    fn parses_stable_rustdesk_release_url() {
-        let update_url = "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6";
+    fn parses_stable_brand_release_url() {
+        let update_url = format!(
+            "https://{}/updates/releases/tag/v1.4.6",
+            hbb_common::brand::UPDATE_HOST
+        );
 
-        assert_eq!(release_id_from_update_url(update_url).unwrap(), "v1.4.6");
+        assert_eq!(release_id_from_update_url(&update_url).unwrap(), "v1.4.6");
         assert_eq!(display_version_from_release_id("v1.4.6").unwrap(), "1.4.6");
         assert_eq!(
-            release_id_from_update_url(&format!("{update_url}/")).unwrap(),
+            release_id_from_update_url(&format!("{}/", update_url)).unwrap(),
             "v1.4.6"
         );
     }
 
     #[test]
     fn rejects_untrusted_release_urls_and_unstable_versions() {
-        for update_url in [
-            "http://github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com:8443/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com:443/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://user@github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://example.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com/other/rustdesk/releases/tag/v1.4.6",
-            "https://github.com/rustdesk/other/releases/tag/v1.4.6",
-            "https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/rustdesk.exe",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6?x=1",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6#asset",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6/extra",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1%2F4%2F6",
-            "https://github.com/rustdesk/rustdesk/releases/tag/%2e%2e",
-        ] {
-            assert!(release_id_from_update_url(update_url).is_err());
+        let host = hbb_common::brand::UPDATE_HOST;
+        let update_urls = vec![
+            format!("http://{}/updates/releases/tag/v1.4.6", host),
+            format!("https://{}:8443/updates/releases/tag/v1.4.6", host),
+            format!("https://{}:443/updates/releases/tag/v1.4.6", host),
+            format!("https://user@{}/updates/releases/tag/v1.4.6", host),
+            "https://example.com/updates/releases/tag/v1.4.6".to_owned(),
+            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6".to_owned(),
+            format!("https://{}/other/releases/tag/v1.4.6", host),
+            format!("https://{}/updates/other/tag/v1.4.6", host),
+            format!("https://{}/updates/releases/download/v1.4.6/client.exe", host),
+            format!("https://{}/updates/releases/tag/v1.4.6?x=1", host),
+            format!("https://{}/updates/releases/tag/v1.4.6#asset", host),
+            format!("https://{}/updates/releases/tag/v1.4.6/extra", host),
+            format!("https://{}/updates/releases/tag/v1%2F4%2F6", host),
+            format!("https://{}/updates/releases/tag/%2e%2e", host),
+        ];
+        for update_url in update_urls.iter() {
+            assert!(release_id_from_update_url(update_url).is_err(), "{}", update_url);
         }
         for release_id in ["v1.4.6-rc1", "nightly", "v9223372036854775807.1.1"] {
             assert!(display_version_from_release_id(release_id).is_err());

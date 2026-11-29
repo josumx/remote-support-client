@@ -3,14 +3,26 @@ name: Insist - Compilar cliente
 on:
   workflow_dispatch:
     inputs:
+      brand:
+        description: "Marca (carpeta de insist/brands): insist, dtc"
+        type: string
+        default: "insist"
       targets:
-        description: "Plataformas separadas por coma: windows, macos, ios, android, linux, linux-extra, sciter"
+        description: "Plataformas separadas por coma, sin espacios: windows, macos, ios, android, linux, linux-extra, sciter. Otras marcas que insist: solo windows y android"
         type: string
         default: "windows"
       upload-tag:
-        description: "Tag del release donde se suben los instaladores"
+        description: "Tag del release (vacío: <marca>-dev). Si se indica debe empezar por <marca>-"
         type: string
-        default: "insist-dev"
+        default: ""
+      allow-provisional:
+        description: "Permitir una marca con valores provisionales (sus instaladores no se podrán publicar)"
+        type: boolean
+        default: false
+      solo-pruebas:
+        description: "Compilar y ejecutar las pruebas de Rust, sin empaquetar ni publicar"
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -18,9 +30,50 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      BRAND: ${{ inputs.brand }}
+      TARGETS: ${{ inputs.targets }}
+      UPLOAD_TAG: ${{ inputs.upload-tag }}
+      ALLOW_PROVISIONAL: ${{ inputs.allow-provisional }}
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
-      - run: python3 insist/check_patches.py
+      - name: "Árbol versionado = marca insist"
+        run: python3 insist/check_patches.py
+      - name: "Pruebas del generador de marcas"
+        run: python3 -m unittest discover -s insist/branding -p 'test_*.py' -v
+      - name: "Validar la solicitud"
+        run: |
+          [[ "$BRAND" =~ ^[a-z][a-z0-9-]{1,15}$ ]] || { echo "::error::marca inválida"; exit 1; }
+          [[ "$TARGETS" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || { echo "::error::targets inválido"; exit 1; }
+          if [ -n "$UPLOAD_TAG" ]; then
+            case "$UPLOAD_TAG" in
+              "$BRAND"-*) ;;
+              *) echo "::error::el tag debe empezar por $BRAND-"; exit 1 ;;
+            esac
+          fi
+          if [ "$BRAND" != "insist" ]; then
+            IFS=',' read -ra LIST <<< "$TARGETS"
+            for target in "${LIST[@]}"; do
+              case "$target" in
+                windows|android) ;;
+                *) echo "::error::la marca $BRAND solo se compila para windows y android (pedido: $target)"; exit 1 ;;
+              esac
+            done
+          fi
+          if [ "$ALLOW_PROVISIONAL" != "true" ]; then
+            python3 insist/branding/apply.py "$BRAND" --show --no-provisional > /dev/null
+          fi
+      - name: "Aplicar la marca y verificar sus invariantes"
+        run: |
+          python3 insist/branding/apply.py "$BRAND"
+          python3 insist/check_patches.py --brand "$BRAND"
+          python3 insist/branding/apply.py "$BRAND" --show >> "$GITHUB_STEP_SUMMARY"
+      - name: "Ida y vuelta: volver a insist deja el árbol intacto"
+        run: |
+          python3 insist/branding/apply.py insist
+          git diff --exit-code
+          test -z "$(git status --porcelain --ignored)"
 
   build:
     needs: [check]
@@ -30,7 +83,8 @@ jobs:
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
     with:
-      upload-artifact: true
-      upload-tag: ${{ inputs.upload-tag }}
+      brand: ${{ inputs.brand }}
+      upload-artifact: ${{ !inputs.solo-pruebas }}
+      upload-tag: ${{ inputs.upload-tag != '' && inputs.upload-tag || format('{0}-dev', inputs.brand) }}
       publish-update-metadata: false
       targets: ${{ inputs.targets }}

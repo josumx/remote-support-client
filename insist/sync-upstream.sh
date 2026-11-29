@@ -58,6 +58,7 @@ echo
 if [ "$STATUS" -ne 0 ] || [ -n "$(git diff --name-only --diff-filter=U)" ]; then
   echo "CONFLICTOS en:"; git diff --name-only --diff-filter=U | sed 's/^/  /'
   echo "Resuélvelos conservando los cambios de Insist (ver INSIST.md) y ejecuta: python3 insist/check_patches.py"
+  echo "Si el conflicto está en un archivo que gestiona apply.py (lista en INSIST.md, sección Marcas), quédate con el lado de upstream y ejecuta: python3 insist/branding/apply.py insist"
   exit 2
 fi
 python3 insist/check_patches.py

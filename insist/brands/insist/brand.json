@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "insist",
+  "company": "Insist de México",
+  "app_name": "InsistSoporte",
+  "display_name": "Insist Soporte",
+  "description": "Insist Soporte Remoto",
+  "panel_title": "Soporte Remoto Insist",
+  "server": {
+    "host": "soporte.insist.pro",
+    "relay": "soporte.insist.pro",
+    "key": "37K5AQfQ1JA5f6xQ9TsCXgcVCJhskIewBtvLKoe8v5s=",
+    "api": "https://soporte.insist.pro"
+  },
+  "update": {
+    "base_url": "https://soporte.insist.pro/updates",
+    "package_id": "rustdesk"
+  },
+  "home_url": "https://soporte.insist.pro/",
+  "android": {
+    "application_id": "pro.insist.soporte"
+  },
+  "windows": {
+    "company_name": "Insist de México",
+    "staging_dir": "RustDesk"
+  },
+  "quicksupport": {
+    "app_name": "InsistQuickSupport",
+    "profile": "insist/editions/quicksupport.json"
+  },
+  "icons": {
+    "ink": "#241619",
+    "tile": "#ffffff",
+    "paper": "#f4efef",
+    "accent": "#d81f26",
+    "home_logo": false
+  },
+  "provisional": []
+}
