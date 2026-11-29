@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "dtc",
+  "company": "DTC Machinery",
+  "app_name": "DTCSoporte",
+  "display_name": "DTC Soporte",
+  "description": "DTC Soporte Remoto",
+  "panel_title": "Soporte Remoto DTC Machinery",
+  "server": {
+    "host": "app.dtcmachinery.com",
+    "relay": "app.dtcmachinery.com",
+    "key": "M21WVkJ3180PRiefxqJXX9eARccYJoWLEeh+alwERwQ=",
+    "api": "https://app.dtcmachinery.com/soporte"
+  },
+  "update": {
+    "base_url": "https://app.dtcmachinery.com/updates",
+    "package_id": "com.dtcmachinery.soporte"
+  },
+  "home_url": "https://app.dtcmachinery.com/updates/",
+  "android": {
+    "application_id": "com.dtcmachinery.soporte"
+  },
+  "windows": {
+    "company_name": "DTC Machinery",
+    "staging_dir": "DTCSoporte"
+  },
+  "quicksupport": {
+    "app_name": "DTCQuickSupport",
+    "profile": "insist/editions/dtc-quicksupport.json"
+  },
+  "icons": {
+    "ink": "#111111",
+    "tile": "#ffffff",
+    "paper": "#f5f5f5",
+    "accent": "#FA620F",
+    "home_logo": false
+  },
+  "provisional": [
+    "update"
+  ]
+}
