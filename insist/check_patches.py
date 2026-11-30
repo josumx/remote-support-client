@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 # el host de actualizaciones de una marca exige editar también su línea aquí.
 BRAND_PINS = {
     "insist": "9de38d91f10ba85ee76b1b6a7a806caab812c6c875333bce9df8c4597fc689db",
-    "dtc": "d90a271aa9522595a513f1fd8f90ee16c0dd13f3e4c2dff8c7c960e409ca9599",
+    "dtc": "a80c88f446659f5b4b00185a9f6e3fc9edbafd220d23d7d20d398074b2bdd766",
 }
 
 parser = argparse.ArgumentParser(description="Verifica los invariantes de seguridad del fork para una marca.")
