@@ -261,6 +261,39 @@ mod tests {
     }
 
     #[test]
+    fn test_h1_received_with_salt_authenticates_plain_password() {
+        // Test vector from docs/ACTIVACION-HOSTS.md (host activation).
+        let salt = "sal-de-prueba-0123456789abcdefgh";
+        let decoded = base64::decode(
+            "lJ4PF5yf2qMp+jEhY33lIeRz9IZE0rNv8Ia50gWvsuU=".as_bytes(),
+            base64::Variant::Original,
+        )
+        .unwrap();
+        let mut h1 = [0u8; PERMANENT_PASSWORD_H1_LEN];
+        h1.copy_from_slice(&decoded);
+        let storage = encode_permanent_password_encrypted_storage_from_h1(&h1).unwrap();
+        let mut cfg = super::super::Config::default();
+
+        assert!(
+            super::super::Config::apply_permanent_password_storage_for_sync(
+                &mut cfg, &storage, salt
+            )
+            .unwrap()
+        );
+        assert_eq!(cfg.salt, salt);
+        assert!(local_permanent_password_storage_matches_plain(
+            &cfg.password,
+            &cfg.salt,
+            "ClaveDePrueba-123"
+        ));
+        assert!(!local_permanent_password_storage_matches_plain(
+            &cfg.password,
+            &cfg.salt,
+            "ClaveDePrueba-124"
+        ));
+    }
+
+    #[test]
     fn test_hbbs_00_hashed_preset_password_storage_is_decoded_for_preset_auth() {
         let h1 = compute_permanent_password_h1("p@ssw0rd", "salt123");
         let storage = encode_hbbs_preset_password_storage_from_h1(&h1);

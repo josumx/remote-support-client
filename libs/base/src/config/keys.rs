@@ -184,6 +184,12 @@ pub const OPTION_DISABLE_GROUP_PANEL: &str = "disable-group-panel";
 pub const OPTION_DISABLE_DISCOVERY_PANEL: &str = "disable-discovery-panel";
 pub const OPTION_PRE_ELEVATE_SERVICE: &str = "pre-elevate-service";
 
+// Insist host activation (docs/ACTIVACION-HOSTS.md); the last three are written by the service.
+pub const OPTION_HOST_ACTIVATION: &str = "host-activation";
+pub const OPTION_HOST_ACTIVATION_STATUS: &str = "host-activation-status";
+pub const OPTION_HOST_ACTIVATION_CODE: &str = "host-activation-code";
+pub const OPTION_HOST_ACTIVATION_PW_VERSION: &str = "host-activation-pw-version";
+
 // DEFAULT_DISPLAY_SETTINGS, OVERWRITE_DISPLAY_SETTINGS
 pub const KEYS_DISPLAY_SETTINGS: &[&str] = &[
     OPTION_VIEW_ONLY,
@@ -333,6 +339,7 @@ pub const KEYS_SETTINGS: &[&str] = &[
     OPTION_ALLOW_AUTO_UPDATE,
     OPTION_ALLOW_KCP_CC,
     OPTION_ALLOW_WEBRTC_CC,
+    OPTION_HOST_ACTIVATION,
 ];
 
 // BUILDIN_SETTINGS

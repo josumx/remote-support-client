@@ -1492,6 +1492,14 @@ impl Config {
         Ok(true)
     }
 
+    /// Persist a permanent password received only as its h1 (`SHA256(password ‖ salt)`) and salt.
+    pub fn set_permanent_password_h1(h1: &[u8; 32], salt: &str) -> crate::ResultType<bool> {
+        let Some(storage) = encode_permanent_password_encrypted_storage_from_h1(h1) else {
+            return Err(anyhow!("Failed to encrypt permanent password storage"));
+        };
+        Self::set_permanent_password_storage_for_sync(&storage, salt)
+    }
+
     fn apply_permanent_password_storage_for_sync(
         config: &mut Config,
         storage: &str,

@@ -237,6 +237,11 @@ pub fn set_password(value: &str) -> ResultType<bool> {
     })
 }
 
+/// Replaces the permanent password through `apply`, revoking grants bound to the old one.
+pub fn replace_password(apply: impl FnOnce() -> ResultType<bool>) -> ResultType<bool> {
+    change(true, apply)
+}
+
 pub fn changes_password(value: &str) -> bool {
     if Config::is_disable_change_permanent_password() {
         return false;
