@@ -402,7 +402,7 @@ require(CI_ENTRY, '          python3 insist/branding/apply.py "$BRAND"\n'
 require(CI_ENTRY, "  build:\n    needs: [check]\n", "la compilación espera a la verificación de invariantes")
 require(CI_ENTRY, '          [[ "$TARGETS" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || { echo "::error::targets inválido"; exit 1; }\n',
         "la lista de plataformas es una sola línea de nombres separados por comas")
-require(CI_ENTRY, "                windows|android) ;;\n", "las marcas distintas de insist solo se compilan para windows y android")
+require(CI_ENTRY, "                windows|macos|android) ;;\n", "las marcas distintas de insist solo se compilan para windows, macos y android")
 require(CI_ENTRY, '            python3 insist/branding/apply.py "$BRAND" --show --no-provisional > /dev/null\n',
         "una marca con valores provisionales no se compila sin pedirlo")
 require(CI_ENTRY, "      brand: ${{ inputs.brand }}\n", "la marca pedida llega a la compilación")

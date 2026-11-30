@@ -8,7 +8,7 @@ on:
         type: string
         default: "insist"
       targets:
-        description: "Plataformas separadas por coma, sin espacios: windows, macos, ios, android, linux, linux-extra, sciter. Otras marcas que insist: solo windows y android"
+        description: "Plataformas separadas por coma, sin espacios: windows, macos, ios, android, linux, linux-extra, sciter. Otras marcas que insist: solo windows, macos y android"
         type: string
         default: "windows"
       upload-tag:
@@ -56,8 +56,8 @@ jobs:
             IFS=',' read -ra LIST <<< "$TARGETS"
             for target in "${LIST[@]}"; do
               case "$target" in
-                windows|android) ;;
-                *) echo "::error::la marca $BRAND solo se compila para windows y android (pedido: $target)"; exit 1 ;;
+                windows|macos|android) ;;
+                *) echo "::error::la marca $BRAND solo se compila para windows, macos y android (pedido: $target)"; exit 1 ;;
               esac
             done
           fi

@@ -3,7 +3,7 @@
 
     python3 -B -m unittest discover -s insist/branding -p 'test_*.py' -v
 
-Trabajan en directorios temporales: cada prueba monta una raíz con copias de los doce
+Trabajan en directorios temporales: cada prueba monta una raíz con copias de los catorce
 archivos de texto gestionados, los iconos y las marcas del repositorio, más una marca
 sintética «zz» en la que todos los campos son distintos, de modo que una regla mal
 cableada salta a la vista. Del árbol real solo se lee, y solo se le pide que sea la
@@ -247,6 +247,7 @@ class Rules(Case):
                 'Toast.makeText(context, "Zz Display is Open", Toast.LENGTH_LONG).show()',   # A11
             ],
             apply.INFO_PLIST: ['<string>Zz Display</string>'],                   # I1
+            apply.MAC_APPINFO: ['PRODUCT_NAME = ZzApp'],                         # M1
         }
         for relative, lines in expected.items():
             found = stripped_lines(self.root, relative)
@@ -260,11 +261,13 @@ class Rules(Case):
         self.assertRegex(manifest, r'android:label="Zz Display Input"\n[ \t]*android:permission=')
         plist = text_of(self.root, apply.INFO_PLIST)
         self.assertRegex(plist, r"<key>CFBundleDisplayName</key>\n[ \t]*<string>Zz Display</string>")
+        self.assertEqual(stripped_lines(self.root, apply.MAC_PBXPROJ).count(
+            "PRODUCT_BUNDLE_IDENTIFIER = zz.example.app;"), 3)                    # M2
 
         # Ninguna regla toca otra línea: cambian exactamente estas por archivo.
         touched = {apply.RUNNER_RC: 4, apply.PORTABLE_TOML: 3, apply.BUILD_GRADLE: 1, apply.ANDROID_MANIFEST: 3,
                    apply.STRINGS_XML: 3, apply.MAIN_SERVICE: 3, apply.BOOT_RECEIVER: 1, apply.INFO_PLIST: 1,
-                   apply.UI_RS: 2}
+                   apply.MAC_APPINFO: 1, apply.MAC_PBXPROJ: 3, apply.UI_RS: 2}
         for relative, count in touched.items():
             after = text_of(self.root, relative).split("\n")
             self.assertEqual(len(after), len(before[relative]), relative)
@@ -371,9 +374,9 @@ class Rules(Case):
             self.assertIsInstance(planned[relative], bytes)
         for relative in apply.OPTIONAL_ICON_TARGETS:
             self.assertIsNone(planned[relative])
-        self.assertEqual(len(apply.TEXT_FILES), 12)
+        self.assertEqual(len(apply.TEXT_FILES), 14)
         self.assertEqual(sorted(set(rule[1] for rule in apply.RULES)), sorted(apply.PATCHED_FILES))
-        self.assertEqual(len(apply.RULES), 20)
+        self.assertEqual(len(apply.RULES), 22)
 
 
 class RoundTrip(Case):
@@ -384,7 +387,7 @@ class RoundTrip(Case):
         self.assertEqual(apply.current_brand(self.root), "zz")
         self.assertEqual(apply.diff("zz", self.root), [])
         self.assertNotEqual(snapshot(self.root), start)
-        self.assertEqual(len(apply.diff("insist", self.root)), 12 + 54)
+        self.assertEqual(len(apply.diff("insist", self.root)), 14 + 54)
         self.apply_ok("insist")
         self.assertEqual(snapshot(self.root), start)
 
@@ -798,7 +801,7 @@ class Cli(Case):
         code, out, _ = self.run_cli("zz", "--check")
         self.assertEqual(code, 1)
         self.assertEqual(out.split(), apply.diff("zz", self.root))
-        self.assertEqual(len(out.split()), 12 + 54)
+        self.assertEqual(len(out.split()), 14 + 54)
         self.assertEqual(snapshot(self.root), start)
         self.apply_ok("zz")
         self.assertEqual(self.run_cli("zz", "--check")[0], 0)

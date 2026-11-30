@@ -7,8 +7,8 @@ en icons/ (lo genera build_icons.py). Este script valida todas las marcas y deja
 árbol listo para compilar la que se pida:
 
   * genera libs/hbb_common/src/brand.rs, flutter/lib/brand.dart y res/insist-client.json;
-  * sustituye los textos anclados de nueve archivos (Runner.rc, Cargo.toml del
-    empaquetador, Android, iOS y los dos iconos incrustados en src/ui.rs);
+  * sustituye los textos anclados de once archivos (Runner.rc, Cargo.toml del
+    empaquetador, Android, iOS, macOS y los dos iconos incrustados en src/ui.rs);
   * copia los iconos tal cual.
 
 El árbol versionado es siempre la marca «insist»: aplicar otra marca y volver a
@@ -57,6 +57,10 @@ STRINGS_XML = "flutter/android/app/src/main/res/values/strings.xml"
 MAIN_SERVICE = "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt"
 BOOT_RECEIVER = "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt"
 INFO_PLIST = "flutter/ios/Runner/Info.plist"
+# macOS: el nombre del paquete .app debe ser APP_NAME, porque src/platform/macos.rs instala el
+# servicio y se actualiza en /Applications/<APP_NAME>.app.
+MAC_APPINFO = "flutter/macos/Runner/Configs/AppInfo.xcconfig"
+MAC_PBXPROJ = "flutter/macos/Runner.xcodeproj/project.pbxproj"
 UI_RS = "src/ui.rs"
 
 # (regla, archivo, expresión con grupo de prefijo y grupo de sufijo, coincidencias exactas).
@@ -83,10 +87,12 @@ RULES = (
     ("A10", MAIN_SERVICE, r'(description = ")[^"\n]*( Service Channel")', 1),
     ("A11", BOOT_RECEIVER, r'(Toast\.makeText\(context, ")[^"\n]*( is Open", Toast\.LENGTH_LONG\))', 1),
     ("I1", INFO_PLIST, r'(<key>CFBundleDisplayName</key>\n[ \t]*<string>)[^<\n]*(</string>)', 1),
+    ("M1", MAC_APPINFO, r'(?m)^(PRODUCT_NAME = )[^\n]*()$', 1),
+    ("M2", MAC_PBXPROJ, r'(\n[ \t]*PRODUCT_BUNDLE_IDENTIFIER = )[^;\n]*(;)', 3),
     ("S1", UI_RS, r'("data:image/png;base64,)[A-Za-z0-9+/=]+(")', 2),
 )
 PATCHED_FILES = (RUNNER_RC, PORTABLE_TOML, BUILD_GRADLE, ANDROID_MANIFEST, STRINGS_XML,
-                 MAIN_SERVICE, BOOT_RECEIVER, INFO_PLIST, UI_RS)
+                 MAIN_SERVICE, BOOT_RECEIVER, INFO_PLIST, MAC_APPINFO, MAC_PBXPROJ, UI_RS)
 TEXT_FILES = GENERATED_FILES + PATCHED_FILES
 
 # Los dos iconos de 128 px de la interfaz Sciter, en el orden en que aparecen en src/ui.rs.
@@ -599,6 +605,8 @@ def _rule_values(brand, sciter):
         "A10": [display],
         "A11": [display],
         "I1": [display],
+        "M1": [name],
+        "M2": [brand["android"]["application_id"]] * 3,
         "S1": sciter,
     }
 

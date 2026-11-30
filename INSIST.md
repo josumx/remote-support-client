@@ -134,7 +134,8 @@ Lo que comparten:
 
 ### Lo que la marca todavía no cambia
 
-- **macOS, iOS y Linux**: conservan la identidad de upstream (nombre del producto e identificador de paquete en macOS, identificador y esquema de URL en iOS, nombres de paquete, `.desktop`, servicio y `/usr/bin/rustdesk` en Linux). Por eso CI solo compila `windows` y `android` para las marcas distintas de `insist`. En iOS solo cambia el nombre visible.
+- **macOS**: el paquete se llama `<app_name>.app` y su identificador es el de Android de la marca (reglas M1 y M2 de `apply.py`), porque el servicio y la actualización trabajan sobre `/Applications/<app_name>.app`. El `.dmg` conserva el nombre `rustdesk-<versión>-<arq>.dmg`.
+- **iOS y Linux**: conservan la identidad de upstream (identificador y esquema de URL en iOS, nombres de paquete, `.desktop`, servicio y `/usr/bin/rustdesk` en Linux). Por eso CI solo compila `windows`, `macos` y `android` para las marcas distintas de `insist`. En iOS solo cambia el nombre visible.
 - **Nombres de los artefactos** de Android, macOS, Linux y Sciter: siguen siendo `rustdesk-…`.
 - **Base de actualizaciones bajo una sub-ruta**: debe ser exactamente `https://<host>/updates`.
 - **Ayudante del modo de privacidad, controladores y binarios internos**: mismo nombre en todas las marcas.
