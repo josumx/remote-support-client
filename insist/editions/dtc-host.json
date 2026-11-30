@@ -1,0 +1,17 @@
+{
+  "app-name": "DTCSoporte",
+  "conn-type": "incoming",
+  "disable-ab": "Y",
+  "disable-account": "Y",
+  "disable-change-permanent-password": "Y",
+  "override-settings": {
+    "host-activation": "Y",
+    "verification-method": "use-permanent-password",
+    "approve-mode": "password",
+    "hide-server-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-security-settings": "Y"
+  }
+}

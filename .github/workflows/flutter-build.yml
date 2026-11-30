@@ -602,6 +602,36 @@ jobs:
           git checkout -- res/msi
           rm -r -fo ./rustdesk-msi-template
 
+      - name: Insist - MSI de la edición Host
+        # Same binaries as the full edition plus the brand's signed Host profile
+        # (insist/editions/<marca>-host.custom.txt): an incoming-only host that asks the console
+        # for activation, no login. It installs as the full edition (same app name, service and
+        # folder); custom.txt is a per-customer file the MSI already knows how to ship.
+        # Skipped for a brand without a Host profile. res/msi is reset around it because
+        # preprocess.py rewrites it in place.
+        if: env.UPLOAD_ARTIFACT == 'true'
+        run: |
+          $signed = "insist/editions/$($env:BRAND_ID)-host.custom.txt"
+          if (-not (Test-Path $signed)) { Write-Host "La marca no tiene perfil Host"; exit 0 }
+          node insist/editions/sign_edition.mjs verify $signed --json "insist/editions/$($env:BRAND_ID)-host.json"
+          if ($LASTEXITCODE -ne 0) { throw "perfil Host inválido" }
+          git checkout -- res/msi
+          Copy-Item $signed ./rustdesk/custom.txt
+          Move-Item ./rustdesk/rustdesk.exe "./rustdesk/$($env:BRAND_APP_NAME).exe"
+          pushd ./res/msi
+          python preprocess.py --arp -d ../../rustdesk --app-name "$env:BRAND_APP_NAME" -m "$env:BRAND_COMPANY"
+          if ($LASTEXITCODE -ne 0) { throw "preprocess.py falló" }
+          nuget restore msi.sln
+          $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
+          msbuild msi.sln -t:clean -p:Configuration=Release -p:Platform=$msiPlatform
+          msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
+          $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
+          mv $msi.FullName "../../SignOutput/$($env:BRAND_APP_NAME)-Host-${{ env.VERSION }}-${{ matrix.job.arch }}.msi"
+          popd
+          Move-Item "./rustdesk/$($env:BRAND_APP_NAME).exe" ./rustdesk/rustdesk.exe
+          Remove-Item ./rustdesk/custom.txt
+          git checkout -- res/msi
+
       - name: Upload unsigned msi template
         if: env.UPLOAD_ARTIFACT == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
