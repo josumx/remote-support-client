@@ -97,10 +97,9 @@ struct ErrorResponse {
 }
 
 async fn poll() -> ResultType<Duration> {
-    if !config::option2bool(
-        keys::OPTION_HOST_ACTIVATION,
-        &Config::get_option(keys::OPTION_HOST_ACTIVATION),
-    ) || config::option2bool("stop-service", &Config::get_option("stop-service"))
+    // Exactly "Y": option2bool treats an unset option as on, and this must stay off by default.
+    if Config::get_option(keys::OPTION_HOST_ACTIVATION) != "Y"
+        || config::option2bool("stop-service", &Config::get_option("stop-service"))
     {
         return Ok(DISABLED_INTERVAL);
     }
