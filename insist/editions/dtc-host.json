@@ -8,6 +8,8 @@
     "host-activation": "Y",
     "verification-method": "use-permanent-password",
     "approve-mode": "password",
+    "stop-service": "N",
+    "hide-stop-service": "Y",
     "hide-server-settings": "Y",
     "hide-network-settings": "Y",
     "hide-proxy-settings": "Y",

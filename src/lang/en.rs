@@ -292,5 +292,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("api_server_empty_tip", "With API Server empty, your custom server defaults to HTTP. Contact your administrator to enable HTTPS."),
         ("android-logs-folder-tip", "Choose Android → media to store log files."),
         ("install-directory-not-empty-tip", "The selected folder is not empty. Installation may delete existing data. Consider choosing a different folder."),
+        ("host-activation-waiting-tip", "Contacting the console to activate this computer..."),
+        ("host-activation-pending-tip", "Read this code to your administrator to activate this computer."),
+        ("host-activation-rejected-tip", "The administrator rejected the activation of this computer. Contact your administrator."),
+        ("host-activation-revoked-tip", "The administrator revoked access to this computer. Contact your administrator."),
     ].iter().cloned().collect();
 }

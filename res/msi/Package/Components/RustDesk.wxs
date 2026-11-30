@@ -30,6 +30,9 @@
 		<CustomAction Id="SetPropertyServiceStop.SetParam.PropertyName" Return="check" Property="PropertyName" Value="STOP_SERVICE" />
 		<CustomAction Id="TryDeleteStartupShortcut.SetParam" Return="check" Property="ShortcutName" Value="$(var.Product) Tray" />
 		<CustomAction Id="RemoveAmyuniIdd.SetParam" Return="check" Property="RemoveAmyuniIdd" Value="[INSTALLFOLDER_INNER]" />
+		<!-- Insist: copy of the host profile kept by the service (insist/EDICIONES.md). Removed
+		     only on a real uninstall, never while an update replaces the product. -->
+		<CustomAction Id="RemoveEditionCopy" Directory="INSTALLFOLDER_INNER" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /c if exist &quot;[INSTALLFOLDER_INNER]edition.txt&quot; del /f /q &quot;[INSTALLFOLDER_INNER]edition.txt&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
 		<!-- The app name comes first and is separated by '|', which cannot occur in a
 		     Windows path nor in a validated app name. wcautil's own delimiter is a
 		     literal wide char 128 that a Formatted value cannot carry, and [~] is
@@ -90,6 +93,7 @@
 			<Custom Action="TryStopDeleteService.SetParam" Before="TryStopDeleteService" />
 
 			<Custom Action="RemoveFirewallRules" Before="RemoveFiles"/>
+			<Custom Action="RemoveEditionCopy" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
 			<Custom Action="RemoveFirewallRules.SetParam" Before="RemoveFirewallRules"/>
 
 			<Custom Action="UninstallPrinter" Before="RemoveRuntimeGeneratedFiles" Condition="VersionNT &gt;= 603" />

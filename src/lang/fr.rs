@@ -826,5 +826,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", "Le dossier sélectionné n’est pas vide. L’installation peut supprimer des données existantes. Envisagez de choisir un autre dossier."),
         ("Request approval", "Demander l'approbation"),
         ("Forever", "Pour toujours"),
+        ("Activation code", ""),
+        ("host-activation-waiting-tip", ""),
+        ("host-activation-pending-tip", ""),
+        ("host-activation-rejected-tip", ""),
+        ("host-activation-revoked-tip", ""),
     ].iter().cloned().collect();
 }

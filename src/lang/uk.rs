@@ -826,5 +826,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", "Вибрана тека не порожня. Встановлення може видалити наявні дані. Радимо вибрати іншу теку."),
         ("Request approval", "Запросити схвалення"),
         ("Forever", "Назавжди"),
+        ("Activation code", ""),
+        ("host-activation-waiting-tip", ""),
+        ("host-activation-pending-tip", ""),
+        ("host-activation-rejected-tip", ""),
+        ("host-activation-revoked-tip", ""),
     ].iter().cloned().collect();
 }

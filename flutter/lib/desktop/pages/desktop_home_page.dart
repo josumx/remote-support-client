@@ -12,6 +12,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/pages/host_home_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -50,7 +51,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
   bool isCardClosed = false;
-  var _hostActivationCode = '';
 
   final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
@@ -94,7 +94,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
-      if (_hostActivationCode.isNotEmpty) buildHostActivationCard(),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -127,6 +126,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           },
         ).marginOnly(bottom: 6, right: 6)
       ]);
+    }
+    if (isHostEdition()) {
+      children
+        ..clear()
+        ..add(HostHomePanel(onChanged: () {
+          if (isIncomingOnly && isInHomePage()) {
+            Future.delayed(Duration(milliseconds: 300), _updateWindowSize);
+          }
+        }));
     }
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     return ChangeNotifierProvider.value(
@@ -430,38 +438,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  Future<String> _getHostActivationCode() async {
-    if (await bind.mainGetOption(key: 'host-activation') != 'Y' ||
-        await bind.mainGetOption(key: 'host-activation-status') ==
-            'approved') {
-      return '';
-    }
-    return await bind.mainGetOption(key: 'host-activation-code');
-  }
-
-  Widget buildHostActivationCard() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: MyTheme.accent.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SelectableText(
-            _hostActivationCode,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-              'Pida al administrador que apruebe este código en la consola.'),
-        ],
-      ),
-    );
-  }
-
   Widget buildHelpCards(String updateUrl) {
     if (updateUrl.isNotEmpty && !isCardClosed) {
       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
@@ -741,11 +717,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final v = await mainGetBoolOption(kOptionStopService);
       if (v != svcStopped.value) {
         svcStopped.value = v;
-        setState(() {});
-      }
-      final hostActivationCode = await _getHostActivationCode();
-      if (hostActivationCode != _hostActivationCode) {
-        _hostActivationCode = hostActivationCode;
         setState(() {});
       }
       if (watchIsCanScreenRecording) {

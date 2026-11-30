@@ -2503,6 +2503,10 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+/// Copy of the host profile that the host service keeps next to the executable.
+#[cfg(windows)]
+pub const EDITION_COPY: &str = "edition.txt";
+
 pub fn load_custom_client() {
     // Insist: res/insist-client.json holds the defaults (Insist's own server). They are
     // applied first so that only a custom.txt signed with the edition key, read
@@ -2533,6 +2537,9 @@ fn load_external_custom_client() {
     #[cfg(target_os = "macos")]
     let path = path.join("../Resources");
     let path = path.join("custom.txt");
+    // Insist: a host keeps its profile across updates that do not ship it (insist/EDICIONES.md).
+    #[cfg(windows)]
+    let path = if path.is_file() { path } else { path.with_file_name(EDITION_COPY) };
     if path.is_file() {
         let Ok(data) = std::fs::read_to_string(&path) else {
             log::error!("Failed to read custom client config");

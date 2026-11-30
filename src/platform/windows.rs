@@ -701,7 +701,11 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
             .iter()
             .map(|e| e.sid)
             .collect();
-        if !sids.contains(&session_id) || !is_share_rdp() {
+        // Insist host edition: on a terminal server every user session reports itself; stay in
+        // the current session while it exists instead of following them.
+        let keep_host_session =
+            crate::host_activation::is_host_edition() && sids.contains(&session_id);
+        if !keep_host_session && (!sids.contains(&session_id) || !is_share_rdp()) {
             let current_active_session = unsafe { get_current_session(share_rdp()) };
             if session_id != current_active_session {
                 session_id = current_active_session;
@@ -737,7 +741,9 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
                             }
                             ipc::Data::UserSid(usid) => {
                                 if let Some(usid) = usid {
-                                    if session_id != usid {
+                                    if session_id != usid
+                                        && !crate::host_activation::is_host_edition()
+                                    {
                                         log::info!(
                                             "session changed from {} to {}",
                                             session_id,
@@ -764,7 +770,10 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
                         continue;
                     }
                     let mut close_sent = false;
-                    if tmp != session_id && stored_usid != Some(session_id) {
+                    if tmp != session_id
+                        && stored_usid != Some(session_id)
+                        && !keep_host_session
+                    {
                         log::info!("session changed from {} to {}", session_id, tmp);
                         session_id = tmp;
                         let count = ipc::get_port_forward_session_count(1000).await.unwrap_or(0);
@@ -1740,7 +1749,8 @@ if exist \"{tmp_path}\\{app_name} Tray.lnk\" del /f /q \"{tmp_path}\\{app_name} 
         Config::set_option("api-server".into(), lic.api);
     }
 
-    let tray_shortcuts = if config::is_outgoing_only() {
+    let tray_shortcuts = if config::is_outgoing_only() || crate::host_activation::is_host_edition()
+    {
         "".to_owned()
     } else {
         format!("

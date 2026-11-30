@@ -826,5 +826,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", "A kiválasztott mappa nem üres. A telepítés törölheti a meglévő adatokat. Fontolja meg egy másik mappa kiválasztását."),
         ("Request approval", "Jóváhagyás kérése"),
         ("Forever", "Örökre"),
+        ("Activation code", ""),
+        ("host-activation-waiting-tip", ""),
+        ("host-activation-pending-tip", ""),
+        ("host-activation-rejected-tip", ""),
+        ("host-activation-revoked-tip", ""),
     ].iter().cloned().collect();
 }

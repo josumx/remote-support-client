@@ -826,5 +826,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", "התיקייה שנבחרה אינה ריקה. ההתקנה עלולה למחוק נתונים קיימים. מומלץ לבחור תיקייה אחרת."),
         ("Request approval", "בקש אישור"),
         ("Forever", "לתמיד"),
+        ("Activation code", ""),
+        ("host-activation-waiting-tip", ""),
+        ("host-activation-pending-tip", ""),
+        ("host-activation-rejected-tip", ""),
+        ("host-activation-revoked-tip", ""),
     ].iter().cloned().collect();
 }

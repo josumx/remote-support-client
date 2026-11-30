@@ -12,7 +12,7 @@ use hbb_common::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicI64, Ordering},
     time::Duration,
 };
 
@@ -25,6 +25,19 @@ const DISABLED_INTERVAL: Duration = Duration::from_secs(30);
 const APPLIED_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_HOSTNAME: usize = 128;
 const MAX_OS: usize = 64;
+// Console time minus local time, learned from a rejected timestamp.
+static CLOCK_OFFSET: AtomicI64 = AtomicI64::new(0);
+
+/// Host edition: `host-activation = Y` forced by the signed profile, not a stored option.
+#[cfg(windows)]
+pub fn is_host_edition() -> bool {
+    config::OVERWRITE_SETTINGS
+        .read()
+        .unwrap()
+        .get(keys::OPTION_HOST_ACTIVATION)
+        .map(String::as_str)
+        == Some("Y")
+}
 
 pub fn start() {
     static STARTED: AtomicBool = AtomicBool::new(false);
@@ -32,6 +45,12 @@ pub fn start() {
         return;
     }
     tokio::spawn(async {
+        #[cfg(windows)]
+        match tokio::task::spawn_blocking(keep_edition_copy).await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => log::warn!("Failed to keep the host edition profile: {err}"),
+            Err(err) => log::warn!("Failed to keep the host edition profile: {err}"),
+        }
         loop {
             let delay = match poll().await {
                 Ok(delay) => delay,
@@ -51,6 +70,16 @@ pub fn start() {
 
 /// `--host-activation`: status and code of the running service, one per line.
 pub fn print_status() {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn AttachConsole(process_id: u32) -> i32;
+        }
+        // The exe is GUI-subsystem: write to the console it was started from. Failure only
+        // means there is none (e.g. output redirected to a file), which println! handles.
+        unsafe { AttachConsole(u32::MAX) };
+    }
     let options = crate::ipc::get_options();
     for key in [
         keys::OPTION_HOST_ACTIVATION_STATUS,
@@ -93,7 +122,34 @@ struct Password {
 
 #[derive(Deserialize)]
 struct ErrorResponse {
+    #[serde(default)]
     error: String,
+    #[serde(default)]
+    server_time: Option<i64>,
+}
+
+/// Keeps `<exe dir>\edition.txt`, a copy of the host profile that the loader falls back to
+/// when an update without the profile removes `custom.txt` (insist/EDICIONES.md).
+#[cfg(windows)]
+fn keep_edition_copy() -> ResultType<()> {
+    if !is_host_edition() || !crate::platform::is_installed() {
+        return Ok(());
+    }
+    let exe = std::env::current_exe()?;
+    let Some(dir) = exe.parent() else {
+        return Ok(());
+    };
+    let source = dir.join("custom.txt");
+    if !source.is_file() {
+        return Ok(());
+    }
+    let data = std::fs::read(&source)?;
+    let copy = dir.join(crate::common::EDITION_COPY);
+    if std::fs::read(&copy).ok().as_deref() != Some(&data[..]) {
+        std::fs::write(&copy, &data)?;
+        log::info!("Host edition profile kept in {}", copy.display());
+    }
+    Ok(())
 }
 
 async fn poll() -> ResultType<Duration> {
@@ -141,20 +197,44 @@ async fn poll() -> ResultType<Duration> {
         pk: crate::encode64(pk),
         hostname: clean(&hostname, MAX_HOSTNAME),
         os: clean(os, MAX_OS),
-        ts: hbb_common::get_time() / 1000,
+        ts: 0,
         pw_version,
         sig: String::new(),
     };
-    let sig = sign::sign_detached(signed_message(&req).as_bytes(), &sk);
-    req.sig = crate::encode64(sig.to_bytes());
-    let (status, body) = crate::post_request_with_status(
-        format!("{api}/api/host-activation"),
-        serde_json::to_string(&req)?,
-        "",
-    )
-    .await?;
-    let rsp = parse_response(status, &body)?;
-    apply(rsp, pw_version).await
+    let url = format!("{api}/api/host-activation");
+    let mut retried = false;
+    loop {
+        let now = hbb_common::get_time() / 1000;
+        req.ts = now + CLOCK_OFFSET.load(Ordering::Relaxed);
+        let sig = sign::sign_detached(signed_message(&req).as_bytes(), &sk);
+        req.sig = crate::encode64(sig.to_bytes());
+        let (status, body) =
+            crate::post_request_with_status(url.clone(), serde_json::to_string(&req)?, "")
+                .await?;
+        if !retried {
+            if let Some(offset) = clock_offset(status, &body, now) {
+                hbb_common::throttled_log!(
+                    crate::common::API_LOG_INTERVAL,
+                    info,
+                    "Host activation: console clock differs by {offset}s"
+                );
+                CLOCK_OFFSET.store(offset, Ordering::Relaxed);
+                retried = true;
+                continue;
+            }
+        }
+        let rsp = parse_response(status, &body)?;
+        return apply(rsp, pw_version).await;
+    }
+}
+
+/// A timestamp outside the console's window comes back as 400 with its own Unix time.
+fn clock_offset(status: u16, body: &str, now: i64) -> Option<i64> {
+    if status != 400 {
+        return None;
+    }
+    let server_time = serde_json::from_str::<ErrorResponse>(body).ok()?.server_time?;
+    Some(server_time - now)
 }
 
 fn applied_version() -> i64 {
@@ -321,5 +401,18 @@ mod tests {
         let revoked = r#"{"status":"revoked","code":"ABCD-2345","clear_password":true}"#;
         let rsp = parse_response(200, revoked).unwrap();
         assert!(rsp.clear_password && rsp.password.is_none());
+    }
+
+    #[test]
+    fn rejected_timestamp_yields_console_clock_offset() {
+        let skewed = r#"{"error":"hora fuera de margen","server_time":1798000300}"#;
+        assert_eq!(clock_offset(400, skewed, 1798000000), Some(300));
+        assert_eq!(clock_offset(400, skewed, 1798000500), Some(-200));
+        assert_eq!(clock_offset(400, r#"{"error":"firma inválida"}"#, 1798000000), None);
+        assert_eq!(clock_offset(200, skewed, 1798000000), None);
+        assert!(parse_response(400, skewed)
+            .unwrap_err()
+            .to_string()
+            .contains("hora fuera de margen"));
     }
 }

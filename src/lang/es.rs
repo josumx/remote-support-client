@@ -826,5 +826,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("install-directory-not-empty-tip", "La carpeta seleccionada no está vacía. La instalación puede eliminar los datos existentes. Considera elegir otra carpeta."),
         ("Request approval", "Solicitar aprobación"),
         ("Forever", "Para siempre"),
+        ("Activation code", "Código de activación"),
+        ("host-activation-waiting-tip", "Contactando con la consola para activar este equipo..."),
+        ("host-activation-pending-tip", "Dicte este código a su administrador para activar este equipo."),
+        ("host-activation-rejected-tip", "El administrador rechazó la activación de este equipo. Comuníquese con su administrador."),
+        ("host-activation-revoked-tip", "El administrador revocó el acceso a este equipo. Comuníquese con su administrador."),
     ].iter().cloned().collect();
 }

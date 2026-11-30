@@ -61,7 +61,7 @@ env:
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VCPKG_CMAKE_VERSION: "4.3.0"
   ARMV7_VCPKG_COMMIT_ID: "6f29f12e82a8293156836ad81cc9bf5af41fe836" # 2025.01.13, got "/opt/artifacts/vcpkg/vcpkg: No such file or directory" with latest version
-  VERSION: "1.5.4"
+  VERSION: "1.5.5"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
@@ -619,7 +619,8 @@ jobs:
           Copy-Item $signed ./rustdesk/custom.txt
           Move-Item ./rustdesk/rustdesk.exe "./rustdesk/$($env:BRAND_APP_NAME).exe"
           pushd ./res/msi
-          python preprocess.py --arp -d ../../rustdesk --app-name "$env:BRAND_APP_NAME" -m "$env:BRAND_COMPANY"
+          # --host: service always created and started, no tray shortcut in Startup.
+          python preprocess.py --arp --host -d ../../rustdesk --app-name "$env:BRAND_APP_NAME" -m "$env:BRAND_COMPANY"
           if ($LASTEXITCODE -ne 0) { throw "preprocess.py falló" }
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }

@@ -66,6 +66,22 @@ No fija servidor: usa el de la marca compilada. El QuickSupport de una marca o n
 
 CI lo empaqueta al compilar Windows como `<nombre de QuickSupport>-<versión>-<arquitectura>.exe` (para Insist, `InsistQuickSupport-…`): los mismos binarios que la edición completa de esa marca más el `.custom.txt` de su perfil. Es un ejecutable autoextraíble que se descomprime en `%LOCALAPPDATA%\<nombre en minúsculas>` (`…\insistquicksupport`) y arranca desde ahí.
 
+## Host
+
+La edición Host es para equipos desatendidos (servidores, terminales): pide activación a la consola y recibe de ella la clave (ver `docs/ACTIVACION-HOSTS.md` del repo `remote-support`). Es un perfil `insist/editions/<marca>-host.json` con el `app-name` de la edición completa, que CI empaqueta como `<app_name>-Host-<versión>-<arq>.msi` (paso «Insist - MSI de la edición Host»). «Edición Host» significa que el perfil firmado fuerza `host-activation: Y` en `override-settings`.
+
+| Clave | Efecto |
+|---|---|
+| `host-activation: Y` | Pide activación y aplica la clave de la consola. La ventana principal solo muestra el código, o el ID y el estado una vez aprobado (`flutter/lib/desktop/pages/host_home_page.dart`) |
+| `stop-service: N`, `hide-stop-service: Y` | El servicio no se puede detener desde la interfaz y un `stop-service` guardado (por ejemplo de una instalación anterior) no cuenta |
+| `verification-method`, `approve-mode` | Solo clave permanente, sin aceptar desde el equipo |
+
+En Windows, además:
+
+- **El MSI Host siempre crea e inicia el servicio** (`preprocess.py --host`), aunque quede una configuración anterior con `stop-service = Y`, y no pone el acceso directo de la bandeja en «Inicio» de todos los usuarios.
+- **El servicio no salta de sesión en sesión** en un servidor de terminales: se queda en la sesión donde arrancó mientras exista y no sigue los avisos de sesión de cada usuario (`src/platform/windows.rs`).
+- **El perfil sobrevive a las actualizaciones.** El servicio guarda una copia exacta del `custom.txt` válido en `edition.txt`, junto al ejecutable. Si una actualización con el MSI o el exe normales borra `custom.txt`, el cliente lee `edition.txt` con exactamente las mismas comprobaciones (firma de la llave de ediciones y `app-name` de la marca). Solo se lee cuando falta `custom.txt`; un `custom.txt` presente, válido o no, manda. La desinstalación la borra (acción `RemoveEditionCopy` del MSI, que no se ejecuta durante una actualización, y el `rd /s` del desinstalador exe). Para que un equipo deje de ser Host hay que desinstalarlo, no basta con instalar encima la edición completa.
+
 ## Formato de un perfil
 
 ```json

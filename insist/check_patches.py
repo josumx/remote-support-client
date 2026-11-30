@@ -441,6 +441,21 @@ require("src/common.rs",
         "    apply_custom_client_config(data);\n"
         "}\n",
         "un perfil firmado solo vale para la marca cuyo nombre lleva")
+# 7b. Edición Host: la copia que guarda el servicio (edition.txt) solo sustituye a un custom.txt
+#     ausente y pasa por la misma lectura, firma y marca; la desinstalación la borra.
+require("src/common.rs", '#[cfg(windows)]\npub const EDITION_COPY: &str = "edition.txt";\n',
+        "nombre de la copia del perfil Host")
+require("src/common.rs",
+        '    let path = path.join("custom.txt");\n'
+        "    // Insist: a host keeps its profile across updates that do not ship it (insist/EDICIONES.md).\n"
+        "    #[cfg(windows)]\n"
+        "    let path = if path.is_file() { path } else { path.with_file_name(EDITION_COPY) };\n"
+        "    if path.is_file() {\n",
+        "la copia del perfil Host solo se lee si falta custom.txt, con la misma verificación")
+require("res/msi/Package/Components/RustDesk.wxs",
+        '<Custom Action="RemoveEditionCopy" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>',
+        "el MSI borra la copia del perfil Host al desinstalar, no al actualizar")
+require(CI, 'python preprocess.py --arp --host -d ../../rustdesk', "el MSI Host siempre crea e inicia el servicio")
 
 # Un perfil versionado es su .json más su .custom.txt firmado. Los ejemplos (dominios
 # reservados) nunca se firman. El QuickSupport de cada marca usa el servidor compilado:

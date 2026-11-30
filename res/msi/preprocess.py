@@ -84,6 +84,13 @@ def make_parser():
         "--app-name", type=str, default="RustDesk", help="The app name."
     )
     parser.add_argument(
+        "--host",
+        action="store_true",
+        default=False,
+        help="Insist Host edition: always create and start the service, even when a "
+        "leftover config has stop-service=Y, and no tray shortcut in the Startup folder.",
+    )
+    parser.add_argument(
         "-v", "--version", type=str, default="", help="The app version."
     )
     parser.add_argument(
@@ -433,6 +440,34 @@ def gen_conn_type(args):
         func,
     )
 
+def gen_host_edition():
+    # (file, text, replacement, expected occurrences)
+    edits = [
+        (
+            "Package/Components/RustDesk.wxs",
+            ' AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)" />',
+            ' AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)" />',
+            2,
+        ),
+        (
+            "Package/Fragments/ShortcutProperties.wxs",
+            '<Property Id="STARTUPSHORTCUTS" Value="1" Secure="yes">',
+            '<Property Id="STARTUPSHORTCUTS" Value="0" Secure="yes">',
+            1,
+        ),
+    ]
+    for filename, old, new, expected in edits:
+        target_file = Path(sys.argv[0]).parent.joinpath(filename)
+        with open(target_file, "r", encoding="utf-8") as f:
+            content = f.read()
+        if content.count(old) != expected:
+            print(f"Error: host edition anchor not found {expected} time(s) in {filename}")
+            return False
+        with open(target_file, "w", encoding="utf-8") as f:
+            f.write(content.replace(old, new))
+    return True
+
+
 def gen_content_between_tags(filename, tag_start, tag_end, func):
     target_file = Path(sys.argv[0]).parent.joinpath(filename)
     lines, index_start = read_lines_and_start_index(target_file, tag_start, tag_end)
@@ -554,6 +589,9 @@ if __name__ == "__main__":
         sys.exit(-1)
 
     if not gen_conn_type(args):
+        sys.exit(-1)
+
+    if args.host and not gen_host_edition():
         sys.exit(-1)
 
     if args.template:
