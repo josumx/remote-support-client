@@ -152,6 +152,23 @@ fn keep_edition_copy() -> ResultType<()> {
     Ok(())
 }
 
+/// Same text the heartbeat reports as `os`, computed once.
+fn os_name() -> String {
+    static OS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    OS.get_or_init(|| {
+        let system = hbb_common::sysinfo::System::new();
+        let os = format!(
+            "{} / {}",
+            system.distribution_id(),
+            system.long_os_version().unwrap_or_default()
+        );
+        #[cfg(windows)]
+        let os = format!("{os} - {}", system.os_version().unwrap_or_default());
+        os
+    })
+    .clone()
+}
+
 async fn poll() -> ResultType<Duration> {
     // Exactly "Y": option2bool treats an unset option as on, and this must stay off by default.
     if Config::get_option(keys::OPTION_HOST_ACTIVATION) != "Y"
@@ -180,12 +197,15 @@ async fn poll() -> ResultType<Duration> {
         bail!("invalid device id");
     }
     let pw_version = applied_version();
-    let sysinfo = tokio::task::spawn_blocking(crate::get_sysinfo).await?;
+    // Not `crate::get_sysinfo()`: the heartbeat calls it at the same time, and a second
+    // concurrent call (CPU counters, active user lookup) aborted the SYSTEM server process on a
+    // multi-session Windows Server. Only the names are needed here.
     let mut hostname = Config::get_option(keys::OPTION_PRESET_DEVICE_NAME);
     if hostname.is_empty() {
-        hostname = sysinfo["hostname"].as_str().unwrap_or_default().to_owned();
+        hostname = crate::common::hostname();
     }
-    let os = sysinfo["os"].as_str().unwrap_or_default();
+    let os = os_name();
+    let os = os.as_str();
     let (sk, pk) = Config::get_key_pair();
     let Some(sk) = sign::SecretKey::from_slice(&sk) else {
         bail!("no device key");
