@@ -64,13 +64,22 @@ jobs:
           Get-ChildItem "$env:APPDATA" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Where-Object FullName -match 'server' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 20 }
       - name: Pila al salir (cdb)
         shell: pwsh
-        env:
-          CDB_COMMANDS: ${{ inputs.commands }}
         run: |
           Get-Process | Where-Object Path -eq $env:EXE | Stop-Process -Force -ErrorAction SilentlyContinue
           $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           if (-not (Test-Path $cdb)) { throw "cdb no está instalado en este runner" }
-          $script = "bp ntdll!RtlExitUserProcess `"$env:CDB_COMMANDS; q`"; bp ntdll!NtTerminateProcess `"$env:CDB_COMMANDS; q`"; g"
-          $job = Start-Job { param($cdb, $script, $exe) & $cdb -g -G -o -c $script $exe --server 2>&1 } -ArgumentList $cdb, $script, $env:EXE
-          if (-not (Wait-Job $job -Timeout 120)) { "cdb sigue esperando a los 120 s"; Get-Process cdb -ErrorAction SilentlyContinue | Stop-Process -Force }
-          Receive-Job $job | Out-String -Width 300
+          @'
+          bp ucrtbase!_wassert ".echo ==WASSERT; du @rcx; du @rdx; r r8; kb 60; g"
+          bp ucrtbase!abort ".echo ==ABORT; kb 60; g"
+          bp ucrtbase!raise ".echo ==RAISE; r rcx; kb 60; g"
+          bp ucrtbase!exit ".echo ==EXIT; r rcx; kb 60; g"
+          bp ucrtbase!_exit ".echo ==_EXIT; r rcx; kb 60; g"
+          bp ucrtbase!quick_exit ".echo ==QUICK_EXIT; r rcx; kb 60; g"
+          bp KERNELBASE!TerminateProcess ".echo ==TERMINATEPROCESS; r rcx; r rdx; kb 60; g"
+          bp ntdll!RtlExitUserProcess ".echo ==RTLEXITUSERPROCESS; r rcx; kb 60; g"
+          g
+          '@ -replace '(?m)^          ', '' | Set-Content cdb-script.txt -Encoding ascii
+          $out = "cdb-out.txt"
+          $p = Start-Process $cdb -ArgumentList "-g","-G","-o","-cf","cdb-script.txt","`"$env:EXE`"","--server" -RedirectStandardOutput $out -RedirectStandardError cdb-err.txt -PassThru
+          if (-not $p.WaitForExit(120000)) { "cdb sigue a los 120 s"; $p.Kill() }
+          Get-Content $out | Where-Object { $_ -notmatch '^ModLoad|NatVis|^\s*$|Path validation|Symbol search|Executable search|^Response|^Deferred' } | Select-Object -Last 200
