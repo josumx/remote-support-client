@@ -70,17 +70,14 @@ jobs:
           if (-not (Test-Path $cdb)) { throw "cdb no está instalado en este runner" }
           @'
           sxe -c ".echo ==CPPEH; kb 60; g" eh
-          bp ucrtbase!_wassert ".echo ==WASSERT; du @rcx; du @rdx; r r8; kb 60; g"
           bp ucrtbase!abort ".echo ==ABORT; kb 60; g"
           bp ucrtbase!raise ".echo ==RAISE; r rcx; kb 60; g"
-          bp ucrtbase!exit ".echo ==EXIT; r rcx; kb 60; g"
-          bp ucrtbase!_exit ".echo ==_EXIT; r rcx; kb 60; g"
           bp ucrtbase!quick_exit ".echo ==QUICK_EXIT; r rcx; kb 60; g"
           bp KERNELBASE!TerminateProcess ".echo ==TERMINATEPROCESS; r rcx; r rdx; kb 60; g"
           bp ntdll!RtlExitUserProcess ".echo ==RTLEXITUSERPROCESS; r rcx; kb 60; g"
           g
           '@ -replace '(?m)^          ', '' | Set-Content cdb-script.txt -Encoding ascii
           $out = "cdb-out.txt"
-          $p = Start-Process $cdb -ArgumentList "-G","-o","-cf","cdb-script.txt","`"$env:EXE`"","--server" -RedirectStandardOutput $out -RedirectStandardError cdb-err.txt -PassThru
+          $p = Start-Process $cdb -ArgumentList "-G","-cf","cdb-script.txt","`"$env:EXE`"","--server" -RedirectStandardOutput $out -RedirectStandardError cdb-err.txt -PassThru
           if (-not $p.WaitForExit(120000)) { "cdb sigue a los 120 s"; $p.Kill() }
           Get-Content $out | Where-Object { $_ -notmatch '^ModLoad|NatVis|^\s*$|Path validation|Symbol search|Executable search|^Response|^Deferred' } | Select-Object -Last 200
