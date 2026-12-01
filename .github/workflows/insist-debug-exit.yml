@@ -1,0 +1,76 @@
+name: Insist - Depurar salida del servidor
+
+# Diagnóstico: instala un MSI publicado, coloca un perfil firmado y captura con cdb la pila
+# de todos los hilos cuando `--server` termina. No compila ni publica nada.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release de donde bajar el MSI"
+        type: string
+        default: "dtc-dev"
+      msi:
+        description: "Nombre del MSI"
+        type: string
+        default: "DTCSoporte-1.5.6-x86_64.msi"
+      profile:
+        description: "Contenido de custom.txt (vacío: sin perfil)"
+        type: string
+        default: "dYTxecQSDI/cdcfWQtN7KxXA4ZXETS97YJXCvvsoWYDIolbh84qRv9oVopvTEVIFquVMRq4aE/XgUAQxmlDpB3siYXBwLW5hbWUiOiJEVENTb3BvcnRlIn0="
+      commands:
+        description: "Comandos de cdb al llegar a la salida del proceso"
+        type: string
+        default: "~*kb 40"
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Bajar e instalar el MSI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          MSI: ${{ inputs.msi }}
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY -p $env:MSI -D .
+          $p = Start-Process msiexec -ArgumentList "/i `"$env:MSI`" /qn /norestart /l*v msi.log" -Wait -PassThru
+          "msiexec: $($p.ExitCode)"
+          Get-ChildItem "C:\Program Files" -Directory | Where-Object Name -match 'Soporte' | ForEach-Object { $_.FullName }
+      - name: Preparar
+        shell: pwsh
+        env:
+          PROFILE_TXT: ${{ inputs.profile }}
+        run: |
+          $dir = (Get-ChildItem "C:\Program Files" -Directory | Where-Object Name -match 'Soporte' | Select-Object -First 1).FullName
+          $exe = (Get-ChildItem $dir -Filter *.exe | Where-Object Name -match 'Soporte' | Select-Object -First 1).FullName
+          "EXE=$exe" | Out-File $env:GITHUB_ENV -Append
+          "DIR=$dir" | Out-File $env:GITHUB_ENV -Append
+          $svc = [IO.Path]::GetFileNameWithoutExtension($exe)
+          sc.exe stop $svc; Start-Sleep 3
+          Get-Process | Where-Object Path -eq $exe | Stop-Process -Force -ErrorAction SilentlyContinue
+          Remove-Item "$dir\custom.txt","$dir\edition.txt" -ErrorAction SilentlyContinue
+          if ($env:PROFILE_TXT) { Set-Content "$dir\custom.txt" $env:PROFILE_TXT -NoNewline -Encoding ascii }
+          Get-ChildItem $dir -Filter *.txt | Select-Object Name, Length
+      - name: Código de salida sin depurador
+        shell: pwsh
+        run: |
+          $p = Start-Process $env:EXE -ArgumentList "--server" -PassThru
+          if ($p.WaitForExit(40000)) { "salio con codigo $($p.ExitCode)" } else { "sigue vivo a los 40 s"; $p.Kill() }
+          Get-ChildItem "$env:APPDATA" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Where-Object FullName -match 'server' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 20 }
+      - name: Pila al salir (cdb)
+        shell: pwsh
+        env:
+          CDB_COMMANDS: ${{ inputs.commands }}
+        run: |
+          Get-Process | Where-Object Path -eq $env:EXE | Stop-Process -Force -ErrorAction SilentlyContinue
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          if (-not (Test-Path $cdb)) { throw "cdb no está instalado en este runner" }
+          $script = "bp ntdll!RtlExitUserProcess `"$env:CDB_COMMANDS; q`"; bp ntdll!NtTerminateProcess `"$env:CDB_COMMANDS; q`"; g"
+          $job = Start-Job { param($cdb, $script, $exe) & $cdb -g -G -o -c $script $exe --server 2>&1 } -ArgumentList $cdb, $script, $env:EXE
+          if (-not (Wait-Job $job -Timeout 120)) { "cdb sigue esperando a los 120 s"; Get-Process cdb -ErrorAction SilentlyContinue | Stop-Process -Force }
+          Receive-Job $job | Out-String -Width 300
