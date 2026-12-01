@@ -88,6 +88,12 @@ lazy_static::lazy_static! {
 }
 
 fn get_lib_name() -> ResultType<String> {
+    // Insist: never load upstream's printer_driver_adapter.dll, even when an older install left
+    // it behind. It checks custom.txt against RustDesk's key and calls ExitProcess(3) when the
+    // profile is signed with the edition key of this fork.
+    if !hbb_common::brand::BRAND_ID.is_empty() {
+        bail!("the remote printer adapter is not used");
+    }
     let exe_file = std::env::current_exe()?;
     if let Some(cur_dir) = exe_file.parent() {
         let dll_name = format!("{}.dll", LIB_NAME_PRINTER_DRIVER_ADAPTER);
