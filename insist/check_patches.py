@@ -559,6 +559,12 @@ require(CI, "./SignOutput/${{ env.BRAND_QS_APP_NAME }}-*.exe", "publicación de 
 
 # 8. Ninguna otra vía cambia el servidor ni la identidad
 # 8a. El nombre del ejecutable no configura el cliente (Windows)
+# Con el servicio instalado y activo, la ventana no arranca un servidor propio: espera al del
+# servicio. Si lo arrancara, registraría otra llave para el mismo ID (docs/PARCHES.md, 2026-12-11).
+require("src/server.rs", "if no_server || wait_for_service {", "la ventana espera al servidor del servicio")
+require("src/server.rs",
+        "let wait_for_service = crate::platform::is_installed()\n                    && crate::platform::is_self_service_running();",
+        "la ventana espera al servidor del servicio")
 require("src/platform/windows.rs", "const INSIST_EXE_NAME_CONFIG: bool = false;", "configuración por nombre de archivo desactivada")
 require("src/platform/windows.rs",
         "pub fn get_license_from_exe_name() -> ResultType<CustomServer> {\n    if !INSIST_EXE_NAME_CONFIG {\n        bail!(",

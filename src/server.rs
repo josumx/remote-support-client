@@ -773,10 +773,22 @@ pub async fn start_server(is_server: bool, no_server: bool) {
                 crate::ipc::client_get_hwcodec_config_thread(0);
             }
             Err(err) => {
-                log::info!("server not started: {err:?}, no_server: {no_server}");
-                if no_server {
+                // Insist: with the service installed and running, its `--server` is the only
+                // process allowed to host. It is briefly unreachable while the service relaunches
+                // it (logon, logoff, session switch); a window opened in that gap used to become
+                // a second server under the user's profile, with its own key pair and no
+                // permanent password, and took over the ID on the rendezvous server.
+                #[cfg(windows)]
+                let wait_for_service = crate::platform::is_installed()
+                    && crate::platform::is_self_service_running();
+                #[cfg(not(windows))]
+                let wait_for_service = false;
+                log::info!(
+                    "server not started: {err:?}, no_server: {no_server}, wait_for_service: {wait_for_service}"
+                );
+                if no_server || wait_for_service {
                     hbb_common::sleep(1.0).await;
-                    std::thread::spawn(|| start_server(false, true));
+                    std::thread::spawn(move || start_server(false, no_server));
                 } else {
                     log::info!("try start server");
                     std::thread::spawn(|| start_server(true, false));

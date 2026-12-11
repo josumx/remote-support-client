@@ -20,6 +20,7 @@ Licencia AGPL-3.0 (ver `LICENCE`): el código de este fork debe ofrecerse a quie
 | Nombres visibles en Windows, Android e iOS, escritos por `apply.py` | `flutter/windows/runner/Runner.rc`, `AndroidManifest.xml`, `Info.plist` |
 | Enlaces de la interfaz (inicio, privacidad, sitio web, notas de versión) al sitio de la marca | `flutter/lib/desktop/pages/*.dart`, `flutter/lib/mobile/pages/*.dart` |
 | Activación de hosts (`host-activation = Y`): el servicio pide activación firmada a `<API>/api/host-activation`, muestra el código y aplica la clave que entrega la consola (`docs/ACTIVACION-HOSTS.md` del repo `remote-support`); `--host-activation` imprime estado y código. Edición Host en Windows: servicio fijo en su sesión, perfil conservado en `edition.txt` entre actualizaciones, MSI que siempre crea el servicio (ver «Host» en `insist/EDICIONES.md`) | `src/host_activation.rs`, `src/rendezvous_mediator.rs`, `src/core_main.rs`, `src/common.rs`, `src/platform/windows.rs`, `libs/hbb_common/src/config.rs`, `flutter/lib/desktop/pages/host_home_page.dart`, `res/msi` |
+| En Windows, con el servicio instalado y activo, la ventana no arranca un servidor propio si no encuentra al del servicio: espera y reintenta. Antes registraba otra llave para el mismo ID y el equipo rechazaba la clave | `src/server.rs` |
 | CI: solo ejecución manual, por marca y por plataforma | `.github/workflows/insist-build.yml`, `flutter-build.yml` |
 
 Los workflows automáticos de upstream están desactivados en `.github/workflows-upstream/`.
