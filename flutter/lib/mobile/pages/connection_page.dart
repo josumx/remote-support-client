@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_size_text_field/auto_size_text_field.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
@@ -118,6 +119,32 @@ class _ConnectionPageState extends State<ConnectionPage> {
     }
   }
 
+  /// Insist: URL del APK publicado en `<updates>/latest/` para la arquitectura de este
+  /// equipo (`<App>-aarch64.apk`, `-armv7.apk`, `-x86_64.apk`); si no se reconoce, el universal.
+  Future<String> _androidApkUrl() async {
+    var arch = 'universal';
+    try {
+      final abis = (await DeviceInfoPlugin().androidInfo).supportedAbis;
+      const names = {
+        'arm64-v8a': 'aarch64',
+        'armeabi-v7a': 'armv7',
+        'x86_64': 'x86_64',
+      };
+      for (final abi in abis) {
+        final name = names[abi];
+        if (name != null) {
+          arch = name;
+          break;
+        }
+      }
+    } catch (e) {
+      debugPrint('supportedAbis: $e');
+    }
+    final base =
+        kBrandReleaseTagUrlPrefix.replaceFirst('/releases/tag/', '/latest/');
+    return '$base${bind.mainGetAppNameSync()}-$arch.apk';
+  }
+
   /// UI for software update.
   /// If _updateUrl] is not empty, shows a button to update the software.
   Widget _buildUpdateUI(String updateUrl) {
@@ -125,7 +152,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
         ? const SizedBox(height: 0)
         : InkWell(
             onTap: () async {
-              final url = kBrandHomeUrl;
+              // Insist: en Android se descarga directamente el APK de la arquitectura del
+              // equipo; el navegador lo baja y Android ofrece instalarlo encima.
+              final url = isAndroid ? await _androidApkUrl() : kBrandHomeUrl;
               // https://pub.dev/packages/url_launcher#configuration
               // https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs
               //
@@ -134,7 +163,11 @@ class _ConnectionPageState extends State<ConnectionPage> {
               // 2. `<action android:name="android.support.customtabs.action.CustomTabsService" />` in AndroidManifest.xml
               //
               // But it is better to add the check.
-              await launchUrl(Uri.parse(url));
+              // externalApplication: la vista web integrada no sabe descargar archivos.
+              await launchUrl(Uri.parse(url),
+                  mode: isAndroid
+                      ? LaunchMode.externalApplication
+                      : LaunchMode.platformDefault);
             },
             child: Container(
                 alignment: AlignmentDirectional.center,
