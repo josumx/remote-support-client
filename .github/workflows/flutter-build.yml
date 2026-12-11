@@ -261,6 +261,35 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      - name: Insist - unzip para el runner de Windows
+        # La imagen windows-2022 20261207 dejó de traer `unzip` en el PATH de Git Bash
+        # (actions/runner-images#15504) y subosito/flutter-action lo necesita para extraer el SDK:
+        # sin él el paso "termina bien" pero no instala Flutter. Si falta, se pone un sustituto
+        # que usa el tar.exe de Windows (bsdtar, que lee zip). Quitar cuando la imagen lo recupere.
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then echo "unzip disponible: $(command -v unzip)"; exit 0; fi
+          dir="$RUNNER_TEMP/insist-shims"; mkdir -p "$dir"
+          cat > "$dir/unzip" <<'SHIM'
+          #!/usr/bin/env bash
+          # Sustituto mínimo: unzip [-o] [-q] ARCHIVO [-d DESTINO]
+          set -euo pipefail
+          zip=""; dest="."
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dest="$2"; shift 2 ;;
+              -*) shift ;;
+              *) if [ -z "$zip" ]; then zip="$1"; shift; else echo "unzip (sustituto): argumento no soportado: $1" >&2; exit 2; fi ;;
+            esac
+          done
+          [ -n "$zip" ] || { echo "unzip (sustituto): falta el archivo" >&2; exit 2; }
+          mkdir -p "$dest"
+          exec /c/Windows/System32/tar.exe -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$dest")"
+          SHIM
+          chmod +x "$dir/unzip"
+          cygpath -w "$dir" >> "$GITHUB_PATH"
+          echo "unzip sustituto instalado en $dir"
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
