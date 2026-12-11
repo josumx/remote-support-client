@@ -106,6 +106,10 @@ def write_brand(root, document, raw=None, folder=None):
     return path
 
 
+# Logotipos de la pantalla principal que trae la marca versionada (insist): 0 o 2.
+HOME_LOGOS_IN_TREE = sum((REPO / relative).is_file() for relative in apply.OPTIONAL_ICON_TARGETS)
+
+
 def make_root(root):
     """Raíz temporal: archivos gestionados e iconos del árbol real, sus marcas y «zz»."""
     root = Path(root)
@@ -113,6 +117,11 @@ def make_root(root):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(REPO / relative), str(target))
+    for relative in apply.OPTIONAL_ICON_TARGETS:   # solo si la marca versionada (insist) los trae
+        if (REPO / relative).is_file():
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(REPO / relative), str(target))
     shutil.copytree(str(REPO / apply.BRANDS_DIR), str(root / apply.BRANDS_DIR))
     write_brand(root, ZZ)
     source = root / apply.BRANDS_DIR / "insist" / "icons"
@@ -387,7 +396,7 @@ class RoundTrip(Case):
         self.assertEqual(apply.current_brand(self.root), "zz")
         self.assertEqual(apply.diff("zz", self.root), [])
         self.assertNotEqual(snapshot(self.root), start)
-        self.assertEqual(len(apply.diff("insist", self.root)), 14 + 54)
+        self.assertEqual(len(apply.diff("insist", self.root)), 14 + 54 + HOME_LOGOS_IN_TREE)
         self.apply_ok("insist")
         self.assertEqual(snapshot(self.root), start)
 
@@ -456,9 +465,14 @@ class RoundTrip(Case):
         write_brand(self.root, changed(ZZ, "icons.home_logo", True))
         self.apply_ok("zz")
         self.assertEqual([logo.read_bytes() for logo in logos], [b"logo-0", b"logo-1"])
+        # Al volver a insist queda lo que diga su marca: sus logotipos, o ninguno.
         self.apply_ok("insist")
-        for logo in logos:
-            self.assertFalse(logo.exists())
+        insist_icons = self.root / apply.BRANDS_DIR / "insist" / "icons"
+        for logo, relative in zip(logos, apply.OPTIONAL_ICON_TARGETS):
+            if (insist_icons / relative).is_file():
+                self.assertEqual(logo.read_bytes(), (insist_icons / relative).read_bytes())
+            else:
+                self.assertFalse(logo.exists())
         # home_logo = true sin los archivos en el juego: icono ausente.
         (icons / apply.OPTIONAL_ICON_TARGETS[1]).unlink()
         code, _, err = self.run_cli("zz")
@@ -801,7 +815,7 @@ class Cli(Case):
         code, out, _ = self.run_cli("zz", "--check")
         self.assertEqual(code, 1)
         self.assertEqual(out.split(), apply.diff("zz", self.root))
-        self.assertEqual(len(out.split()), 14 + 54)
+        self.assertEqual(len(out.split()), 14 + 54 + HOME_LOGOS_IN_TREE)
         self.assertEqual(snapshot(self.root), start)
         self.apply_ok("zz")
         self.assertEqual(self.run_cli("zz", "--check")[0], 0)

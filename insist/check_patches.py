@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 # Es un candado independiente de hosts.yml y de apply.py: cambiar el servidor, la llave o
 # el host de actualizaciones de una marca exige editar también su línea aquí.
 BRAND_PINS = {
-    "insist": "9de38d91f10ba85ee76b1b6a7a806caab812c6c875333bce9df8c4597fc689db",
-    "dtc": "a80c88f446659f5b4b00185a9f6e3fc9edbafd220d23d7d20d398074b2bdd766",
+    "insist": "2ad4a94cb66019de2644d8d6c7a1874c18df2b5637db177917a0a7657a40e455",
+    "dtc": "9b82e5d0a769cd6105b02391c4876c141fd2ce7652fb79b22889dc02dc87cdec",
 }
 
 parser = argparse.ArgumentParser(description="Verifica los invariantes de seguridad del fork para una marca.")

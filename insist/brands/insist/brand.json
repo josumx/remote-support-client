@@ -33,7 +33,7 @@
     "tile": "#ffffff",
     "paper": "#f4efef",
     "accent": "#d81f26",
-    "home_logo": false
+    "home_logo": true
   },
   "provisional": []
 }
