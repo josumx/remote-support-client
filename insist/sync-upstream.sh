@@ -9,7 +9,7 @@ NEW="${1:?uso: insist/sync-upstream.sh <tag-nuevo>}"
 . insist/UPSTREAM_BASE
 UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/rustdesk/rustdesk}"
 HBB_URL="${HBB_URL:-https://github.com/rustdesk/hbb_common}"
-MOVED="ci flutter-ci fdroid flutter-nightly flutter-tag update-webpki-roots playground clear-cache"
+MOVED="ci flutter-ci fdroid flutter-nightly flutter-tag update-webpki-roots playground clear-cache pr-evidence-check"
 
 git diff --quiet && git diff --cached --quiet || { echo "Hay cambios sin commit; guárdalos antes."; exit 1; }
 [ "$NEW" != "$RUSTDESK_TAG" ] || { echo "La base ya es $NEW."; exit 0; }

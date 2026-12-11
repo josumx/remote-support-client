@@ -63,3 +63,4 @@ flutter/web/
 # Juegos de iconos y maestros de cada marca (las reglas *png y *svg de arriba los descartarían)
 !/insist/brands/**/*.png
 !/insist/brands/**/*.svg
+flutter/*.sh

@@ -1,6 +1,6 @@
 # Cliente «Insist Soporte» (fork de RustDesk)
 
-Basado en rustdesk/rustdesk **1.5.3** (commit `95cca3f661f635b3cc85c04935fe8d96d8f432ef`) con `libs/hbb_common` integrado (ver `libs/hbb_common/UPSTREAM.txt`).
+Basado en rustdesk/rustdesk **1.5.5** (commit `c8fcee54fa301850cbe22190e0c2dc38ba4f67bf`) con `libs/hbb_common` integrado (ver `libs/hbb_common/UPSTREAM.txt`).
 Licencia AGPL-3.0 (ver `LICENCE`): el código de este fork debe ofrecerse a quienes reciban los binarios.
 
 ## Qué cambia respecto a upstream

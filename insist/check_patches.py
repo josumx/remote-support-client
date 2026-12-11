@@ -572,10 +572,14 @@ require(CONFIG, "        v.retain(|k, v| is_option_can_save(&OVERWRITE_SETTINGS,
 require(CONFIG, "        get_or(\n            &OVERWRITE_SETTINGS,\n            &CONFIG2.read().unwrap().options,", "las directivas forzadas se leen antes que lo guardado")
 # 8c. Solo el lector de custom.txt escribe las directivas forzadas y las integradas, nada fija
 #     un servidor por fuera de ellas y el nombre de la app solo lo cambian los escritores conocidos
-writers = {"OVERWRITE_SETTINGS": {"src/common.rs": 1}, "EXE_RENDEZVOUS_SERVER": {"src/platform/windows.rs": 1},
+# Desde upstream 1.5.4 hay dos escritores más, ambos dentro de módulos #[cfg(test)]:
+# src/hbbs_http/sync.rs (heartbeat_tests, pone y quita una opción) y
+# src/ipc/unix_credentials.rs (tests, nombre temporal para el socket de prueba).
+writers = {"OVERWRITE_SETTINGS": {"src/common.rs": 1, "src/hbbs_http/sync.rs": 2}, "EXE_RENDEZVOUS_SERVER": {"src/platform/windows.rs": 1},
            "PROD_RENDEZVOUS_SERVER": {},
            "BUILTIN_SETTINGS": {"src/common.rs": 1},
-           "APP_NAME": {"src/common.rs": 1, "src/server.rs": 1, "src/trusted_devices/tests.rs": 1}}
+           "APP_NAME": {"src/common.rs": 1, "src/server.rs": 1, "src/trusted_devices/tests.rs": 1,
+                        "src/ipc/unix_credentials.rs": 1}}
 for root in ("src", "libs/base/src"):
     for folder, _, files in os.walk(root):
         for name in files:

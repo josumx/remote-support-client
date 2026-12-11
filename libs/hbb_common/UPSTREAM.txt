@@ -1,1 +1,1 @@
-hbb_common vendored from https://github.com/rustdesk/hbb_common @ fae47e024dd83cef6aaecde0aa7d11731df11649
+hbb_common vendored from https://github.com/rustdesk/hbb_common @ 4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae
