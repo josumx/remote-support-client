@@ -694,6 +694,7 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
 
     // Tell the system that the service is running now
     status_handle.set_service_status(next_status)?;
+    std::thread::spawn(remove_legacy_rustdesk_on_our_server);
 
     let mut session_id = unsafe { get_current_session(share_rdp()) };
     log::info!("session id {}", session_id);
@@ -5129,5 +5130,99 @@ ProcessId=10136
             arg,
         );
         assert_eq!(pids.len(), 0);
+    }
+}
+
+/// Insist: a stock RustDesk on the same machine and registered on our own rendezvous server
+/// (an older install of the support tool) fights our service for the ID: each registers with its
+/// own key and password, so connections alternate between the two and are rejected or reported
+/// as insecure. Remove it, but only when it points to our server; a RustDesk set up for any other
+/// server belongs to someone else and is left alone.
+pub fn remove_legacy_rustdesk_on_our_server() {
+    let own_exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("legacy RustDesk check skipped: {e}");
+            return;
+        }
+    };
+    if crate::get_app_name().eq_ignore_ascii_case("RustDesk") {
+        return;
+    }
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(key) =
+        hklm.open_subkey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RustDesk")
+    else {
+        return;
+    };
+    let location: String = key.get_value("InstallLocation").unwrap_or_default();
+    let exe = PathBuf::from(location.trim().trim_matches('"')).join("RustDesk.exe");
+    if !exe.is_file() || exe.eq(&own_exe) {
+        return;
+    }
+    let mut our_hosts = vec![legacy_host_of(hbb_common::brand::RENDEZVOUS_SERVER)];
+    let current = legacy_host_of(&Config::get_rendezvous_server());
+    if !current.is_empty() && !our_hosts.contains(&current) {
+        our_hosts.push(current);
+    }
+    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
+    let configs = [
+        "ServiceProfiles\\LocalService\\AppData\\Roaming\\RustDesk\\config\\RustDesk2.toml",
+        "System32\\config\\systemprofile\\AppData\\Roaming\\RustDesk\\config\\RustDesk2.toml",
+    ];
+    let points_here = configs.iter().any(|c| {
+        fs::read_to_string(PathBuf::from(&system_root).join(c))
+            .map(|t| legacy_config_uses_hosts(&t, &our_hosts))
+            .unwrap_or(false)
+    });
+    if !points_here {
+        log::info!("stock RustDesk found at {exe:?}, not on our server: left alone");
+        return;
+    }
+    log::warn!("removing stock RustDesk at {exe:?}: it is registered on our server with the same ID");
+    match std::process::Command::new(&exe)
+        .arg("--uninstall")
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+    {
+        Ok(status) => log::info!(
+            "stock RustDesk uninstall finished ({status}); still present: {}",
+            exe.is_file()
+        ),
+        Err(e) => log::error!("failed to uninstall stock RustDesk: {e}"),
+    }
+}
+
+fn legacy_host_of(server: &str) -> String {
+    let s = server.trim().trim_matches(|c| c == '\'' || c == '"').trim();
+    s.rsplit_once(':')
+        .map(|(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { s })
+        .unwrap_or(s)
+        .to_ascii_lowercase()
+}
+
+fn legacy_config_uses_hosts(toml: &str, hosts: &[String]) -> bool {
+    toml.lines().any(|line| {
+        let Some((k, v)) = line.split_once('=') else {
+            return false;
+        };
+        let k = k.trim().trim_matches(|c| c == '\'' || c == '"');
+        (k == "custom-rendezvous-server" || k == "rendezvous_server")
+            && hosts.contains(&legacy_host_of(v))
+    })
+}
+
+#[cfg(test)]
+mod legacy_rustdesk_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_config_matches_only_our_server() {
+        let ours = vec!["soporte.insist.pro".to_owned()];
+        let legacy = "rendezvous_server = 'soporte.insist.pro:21116'\n\n[options]\ncustom-rendezvous-server = 'soporte.insist.pro:21116'\n";
+        assert!(legacy_config_uses_hosts(legacy, &ours));
+        let other = "rendezvous_server = 'rs-ny.rustdesk.com:21116'\n\n[options]\ncustom-rendezvous-server = 'otro.ejemplo.com'\n";
+        assert!(!legacy_config_uses_hosts(other, &ours));
+        assert!(!legacy_config_uses_hosts("", &ours));
     }
 }

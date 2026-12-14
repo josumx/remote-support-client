@@ -565,6 +565,10 @@ require("src/server.rs", "if no_server || wait_for_service {", "la ventana esper
 require("src/server.rs",
         "let wait_for_service = crate::platform::is_installed()\n                    && crate::platform::is_self_service_running();",
         "la ventana espera al servidor del servicio")
+require("libs/hbb_common/src/config.rs", "let id = branded_auto_id(&ma.bytes(), &APP_NAME.read().unwrap());",
+        "el ID automático depende de la marca y no choca con un RustDesk normal")
+require("src/platform/windows.rs", "std::thread::spawn(remove_legacy_rustdesk_on_our_server);",
+        "el servicio quita el RustDesk normal registrado en nuestro servidor")
 require("src/platform/windows.rs", "const INSIST_EXE_NAME_CONFIG: bool = false;", "configuración por nombre de archivo desactivada")
 require("src/platform/windows.rs",
         "pub fn get_license_from_exe_name() -> ResultType<CustomServer> {\n    if !INSIST_EXE_NAME_CONFIG {\n        bail!(",

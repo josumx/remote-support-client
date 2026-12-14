@@ -748,6 +748,24 @@ pub fn store_path<T: serde::Serialize>(path: PathBuf, cfg: T) -> crate::ResultTy
     }
 }
 
+/// Insist: stock RustDesk derives the automatic ID from the MAC address alone, so a stock
+/// RustDesk on the same machine and pointed at our server got the very same ID as our app and
+/// the two kept taking it from each other on the rendezvous server (each with its own key and
+/// password). Mixing in the app name gives every brand its own ID for the same MAC. Only used
+/// when no ID is stored yet: installed devices keep theirs. Always 9 digits.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) fn branded_auto_id(mac: &[u8], app_name: &str) -> u32 {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"insist-auto-id\0");
+    h.update(app_name.as_bytes());
+    h.update(b"\0");
+    h.update(mac);
+    let d = h.finalize();
+    let n = u32::from_be_bytes([d[0], d[1], d[2], d[3]]);
+    100_000_000 + n % 900_000_000
+}
+
 impl Config {
     fn load_<T: serde::Serialize + serde::de::DeserializeOwned + Default + std::fmt::Debug>(
         suffix: &str,
@@ -1216,12 +1234,8 @@ impl Config {
 
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
-            let mut id = 0u32;
             if let Ok(Some(ma)) = mac_address::get_mac_address() {
-                for x in &ma.bytes()[2..] {
-                    id = (id << 8) | (*x as u32);
-                }
-                id &= 0x1FFFFFFF;
+                let id = branded_auto_id(&ma.bytes(), &APP_NAME.read().unwrap());
                 log::info!("Generated id {}", id);
                 Some(id.to_string())
             } else {
@@ -3097,6 +3111,25 @@ impl Status {
 #[cfg(test)]
 mod tests {
     use super::{permanent_password::PERMANENT_PASSWORD_ENC_VERSION, *};
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn branded_auto_id_differs_from_stock_and_between_brands() {
+        let mac = [0xbc, 0x0f, 0xf3, 0xbf, 0x87, 0x67];
+        let mut stock = 0u32;
+        for x in &mac[2..] {
+            stock = (stock << 8) | (*x as u32);
+        }
+        stock &= 0x1FFFFFFF;
+        let insist = branded_auto_id(&mac, "InsistSoporte");
+        let dtc = branded_auto_id(&mac, "DTCSoporte");
+        assert_ne!(insist, stock);
+        assert_ne!(insist, dtc);
+        assert_eq!(insist, branded_auto_id(&mac, "InsistSoporte"));
+        for id in [insist, dtc] {
+            assert_eq!(id.to_string().len(), 9);
+        }
+    }
 
     static CONFIG_STATE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
